@@ -35,7 +35,7 @@ Navigate to `/components/submit`. If not signed in, you will be redirected to Wo
 
 | Field | Description |
 |-------|-------------|
-| Component Name | Display name for your component |
+| Component Name | Display name for your component. As of Nov 28th, 2026, leave "Convex" out of the name. Only the Convex team uses "Convex" in official component names. |
 | npm Package URL | Full URL to your npm package page |
 | Repository URL | Link to your public GitHub or GitLab repo |
 | Category | Select the best matching category |

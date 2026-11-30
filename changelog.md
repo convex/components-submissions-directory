@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Community component names can no longer include "Convex" (2026-11-29 00:10 UTC)
+  - As of Nov 28th, 2026, only the Convex team uses "Convex" in official component names. Typing it on the submit form, the profile edit modal or the edit submission page shows: `As of Nov 28th, 2026, leave "Convex" out of the name. Only the Convex team uses "Convex" in official component names.` The notice previews the cleaned name ("Convex Rate Limiter" shows as "Rate Limiter") with a one click fix, and Submit, Save and Generate stay disabled until the name changes.
+  - The server enforces the same rule. `submitPackage` and `updateMySubmission` throw a `ConvexError` with the message and the suggested name, so API calls and agents get the same explanation.
+  - Signed in `@convex.dev` admins are exempt everywhere and see a neutral note instead. Admin status comes from `ctx.auth`, never from the client.
+  - Existing listings that already have "Convex" in the name keep it. Other fields still save; only renaming to another "Convex" name is blocked.
+  - Files: `shared/componentName.ts` (new), `src/components/ConvexNameNotice.tsx` (new), `convex/packages.ts`, `src/pages/SubmitForm.tsx`, `src/pages/ProfileEditSubmission.tsx`, `src/pages/Profile.tsx`, `src/docs/submit.md`. PRD: `prds/component-name-no-convex.md`
+
 - Component pages load faster on a cold visit (2026-10-22 05:30 UTC)
   - og-meta now sends `Netlify-CDN-Cache-Control: public, s-maxage=3600` for approved component pages (was an `s-maxage=300` in Cache-Control only). Netlify's edge cache is per node and a region has several nodes, so with ~180 components most cold visits missed it and waited ~1s TTFB on the Convex lookup (0.21-0.24s on a hit). Netlify ignores `durable` and `stale-while-revalidate` for edge function responses, so a longer per-node lifetime is the lever. OG/SEO tags, the hidden prerender copy and the embedded component data can lag an edit by up to an hour; the client loads live data straight after the first render, and deploys purge the cache. Browser `Cache-Control` is unchanged. 404s, Convex lookup failures and non-component routes are still not cached.
   - og-meta drops the static index.html's `ETag` and `Content-Length` from component pages it rewrites. Every component page shared one ETag for the whole deploy, so a browser revalidating after `max-age` could be told an older copy was current.

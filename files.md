@@ -625,6 +625,10 @@ Pure builders for review outcome messages. `buildRejectionMessage` lists blockin
 
 Single provider aware repository URL parser used by both the browser and the Convex runtime (URL API only, no Node). `parseRepoUrl` returns `{ provider: "github" | "gitlab", host, owner, repo, projectPath, ref?, dir, webUrl }` or `null`, accepting https, http, `www.`, `git+https://`, `git@host:` ssh, trailing `.git`, trailing slash, `#fragment`, GitHub `/tree/<ref>/<dir>` and `/blob/<ref>/<file>`, GitLab `/-/tree/<ref>/<dir>` and `/-/blob/<ref>/<file>`, and GitLab nested groups (project path is everything before `/-/`). Lookalike hosts (`notgithub.com`, `github.com.evil.com`) are rejected. Also exports `isSupportedRepoUrl`, `providerLabel` ("GitHub" | "GitLab"), `repoHostLabel(url)` for UI copy, and URL builders `repoBlobUrl`, `repoRawUrl` (`raw.githubusercontent.com` or `/-/raw/`), `repoIssuesUrl` (`/issues` or `/-/issues`), and `repoOwnerUrl`. Replaced six duplicated GitHub regexes across `packages.ts`, `seoContent.ts`, `http.ts`, `markdownLinks.ts`, and the submit pages. `convex/githubIssues.ts` keeps its own GitHub only gate so write flows never reach GitLab. GitHub owners pass through `GITHUB_OWNER_RENAMES` (`get-convex` to `convex`), so `parseRepoUrl` always returns the current org; `canonicalGithubOwner` and `githubOwnerAliases` (for search) are exported too.
 
+### `shared/componentName.ts`
+
+Component name rule shared by the forms and the Convex backend. `nameContainsConvex` flags "Convex" anywhere in a name (case insensitive), `suggestNameWithoutConvex` returns a cleaned name ("Convex Rate Limiter" to "Rate Limiter"), and `convexNameError` builds the human message used by the UI and the `ConvexError` thrown by `submitPackage` and `updateMySubmission`. As of Nov 28th, 2026, only `@convex.dev` admins may keep "Convex" in a name; callers decide who is exempt.
+
 ### `convex/orgRename.ts`
 
 One-off internal migration `migrateConvexOrgRename({ dryRun })` for the GitHub org rename. Rewrites `repositoryUrl` (`github.com/convex/` to `github.com/convex/`), `authorUsername` and `authorAvatar` on packages, and the official category description. Slugs and public URLs are untouched. Running it again changes nothing. Run with `npx convex run orgRename:migrateConvexOrgRename '{"dryRun":true}'` (add `--prod` for production).
@@ -807,6 +811,10 @@ The actual markdown renderer (react-markdown with GFM, GitHub alerts, raw HTML, 
 ### `src/components/ReadmePreviewNotice.tsx`
 
 Shared README preview helper used by submit, profile edit, and admin generated-content flows. Opens expanded by default so submitters see the README source explanation immediately. Explains whether content came from the Convex include markers or full README fallback, links to the official component template marker setup, and uses toggle icons to communicate that the helper expands and collapses.
+
+### `src/components/ConvexNameNotice.tsx`
+
+Inline notice under the Component Name input on the submit form, the profile edit modal and the edit submission page. Non admins see a red error, a preview of the cleaned name and a one click fix, and the form blocks saving. `@convex.dev` admins see a neutral note and can save. Stays hidden while the admin check loads, and edit forms only enforce it when the name changes. Exports `isConvexNameBlocked` for submit gating.
 
 ### `src/components/RepoHostIcon.tsx`
 

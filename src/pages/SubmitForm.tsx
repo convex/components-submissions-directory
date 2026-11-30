@@ -23,6 +23,11 @@ import {
 } from "@phosphor-icons/react";
 import DocSectionEditor from "../components/DocSectionEditor";
 import { RepoHostIcon } from "../components/RepoHostIcon";
+import ConvexNameNotice, {
+  BLOCKED_NAME_INPUT_CLASS,
+  CONVEX_NAME_NOTICE_ID,
+  isConvexNameBlocked,
+} from "../components/ConvexNameNotice";
 import { isSupportedRepoUrl } from "../../shared/repoUrl";
 
 // Get base path for links (always /components)
@@ -204,6 +209,7 @@ export default function SubmitForm() {
   const basePath = useBasePath();
   const { isAuthenticated, isLoading: authLoading, signIn } = useAuth();
   const user = useQuery(api.auth.loggedInUser);
+  const isAdmin = useQuery(api.auth.isAdmin);
 
   // Auto-redirect to sign-in when unauthenticated
   useEffect(() => {
@@ -373,7 +379,11 @@ export default function SubmitForm() {
     return pattern.test(url);
   };
 
+  // "Convex" in the name is reserved for @convex.dev admins
+  const nameBlocked = isConvexNameBlocked(componentName, isAdmin);
+
   const canGenerate =
+    !nameBlocked &&
     componentName.trim() &&
     repositoryUrl.trim() &&
     npmPackageName.trim() &&
@@ -435,6 +445,9 @@ export default function SubmitForm() {
       setShowError(true);
       return;
     }
+
+    // The inline notice explains the fix; the server enforces it too
+    if (nameBlocked) return;
 
     if (!isSupportedRepoUrl(repositoryUrl.trim())) {
       setErrorMessage(
@@ -630,7 +643,16 @@ export default function SubmitForm() {
                 onChange={(e) => setComponentName(e.target.value)}
                 required
                 disabled={isLoading}
-                className="w-full px-4 py-2.5 rounded-lg border border-border bg-bg-primary text-text-primary text-sm outline-none transition-all disabled:opacity-50 focus:border-button focus:ring-2 focus:ring-button/20"
+                aria-invalid={nameBlocked && isAdmin === false}
+                aria-describedby={nameBlocked ? CONVEX_NAME_NOTICE_ID : undefined}
+                className={`w-full px-4 py-2.5 rounded-lg border border-border bg-bg-primary text-text-primary text-sm outline-none transition-all disabled:opacity-50 focus:border-button focus:ring-2 focus:ring-button/20 ${
+                  nameBlocked && isAdmin === false ? BLOCKED_NAME_INPUT_CLASS : ""
+                }`}
+              />
+              <ConvexNameNotice
+                name={componentName}
+                isAdmin={isAdmin}
+                onApply={setComponentName}
               />
             </div>
 
@@ -1045,7 +1067,7 @@ export default function SubmitForm() {
               {/* Submit button - disabled until all checkboxes checked */}
               <button
                 type="submit"
-                disabled={isLoading || !allChecklistsComplete}
+                disabled={isLoading || !allChecklistsComplete || nameBlocked}
                 className="w-full px-6 py-3 rounded-full font-normal bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                 {isLoading ? "Submitting..." : "Submit Component"}
               </button>

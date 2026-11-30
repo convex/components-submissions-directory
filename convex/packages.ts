@@ -35,6 +35,7 @@ import {
   OFFICIAL_CATEGORY_SLUG,
 } from "../shared/officialComponents";
 import { parseRepoUrl } from "../shared/repoUrl";
+import { convexNameError, nameContainsConvex } from "../shared/componentName";
 import {
   assertEmailActive,
   getAccountBlockMessage,
@@ -1315,7 +1316,7 @@ export const submitPackage = action({
       throw new ConvexError("Your account is missing an email address.");
     }
 
-    const validated = validateSubmitInputs(args);
+    const validated = validateSubmitInputs(args, isAdminEmail(submitterEmail));
     const packageName = parsePackageNameFromNpmUrl(validated.npmUrl);
 
     const prereqs: any = await ctx.runQuery(
@@ -1418,7 +1419,7 @@ async function scheduleSubmissionFollowups(
   }
 }
 
-function validateSubmitInputs(args: any) {
+function validateSubmitInputs(args: any, isAdmin: boolean) {
   const repositoryUrl = args.repositoryUrl.trim();
   const npmUrl = args.npmUrl.trim();
   const componentName = args.componentName.trim();
@@ -1428,6 +1429,11 @@ function validateSubmitInputs(args: any) {
 
   if (!componentName || !shortDescription || !demoUrl) {
     throw new ConvexError("Please fill in all required fields.");
+  }
+
+  // "Convex" in names is reserved for the Convex team (@convex.dev admins)
+  if (!isAdmin && nameContainsConvex(componentName)) {
+    throw new ConvexError(convexNameError(componentName));
   }
 
   const parsedRepo = parseRepoUrl(repositoryUrl);
@@ -6432,6 +6438,17 @@ export const updateMySubmission = mutation({
       throw new ConvexError("You can only edit your own submissions");
     }
     await assertEmailActive(ctx, userEmail);
+
+    // Only a renamed component is checked, so legacy "Convex" names stay editable
+    const nextComponentName = args.componentName?.trim();
+    if (
+      nextComponentName &&
+      nextComponentName !== (pkg.componentName ?? "").trim() &&
+      !isAdminEmail(userEmail) &&
+      nameContainsConvex(nextComponentName)
+    ) {
+      throw new ConvexError(convexNameError(nextComponentName));
+    }
 
     // Detect real repo and npm link changes; empty input means no change.
     const nextRepoUrl = args.repositoryUrl?.trim();

@@ -36,6 +36,13 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
 
 ## to do
 
+- [ ] Block "Convex" in community component names (PRD: `prds/component-name-no-convex.md`)
+  - [x] 2026-11-29 00:12 UTC Shared helpers in `shared/componentName.ts`. Verified: bun check of 11 sample names
+  - [x] 2026-11-29 00:14 UTC Server enforcement in `submitPackage` and `updateMySubmission`, admins exempt via `isAdminEmail`. `convex/packages.ts`. Verified: `tsc -p convex` clean, dev push "Convex functions ready"
+  - [x] 2026-11-29 00:20 UTC `ConvexNameNotice` in `SubmitForm.tsx`, `ProfileEditSubmission.tsx`, `Profile.tsx`. Verified: `tsc -b` clean, `vite build` passes, six notice states rendered with react-dom/server
+  - [ ] Signed in walkthrough on dev: non admin sees the error and the fix button works; `@convex.dev` admin sees the neutral note and saves; legacy "Convex" listing still saves other fields
+  - [ ] Prod: `npx convex deploy` and Netlify deploy
+
 - [ ] Admin Activity log and Users management: rollout (PRD: `prds/admin-activity-and-users.md`)
   - [x] Fix the Convex CLI login for `third-hedgehog-429`, then `npx convex dev` to push and regenerate `convex/_generated` (2026-10-28 00:16 UTC; all new tables and indexes added, real `tsc -p convex` and `tsc -b` pass)
   - [ ] Signed-in dev walkthrough with a non `@convex.dev` test account: submit, message, reply from GitHub, edit links and README, upload a logo, then kick, deactivate (notice shows, writes fail), ban (signed out, API key revoked), reactivate

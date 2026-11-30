@@ -36,6 +36,11 @@ import {
   GithubLogo,
 } from "@phosphor-icons/react";
 import { navigate } from "../lib/router";
+import ConvexNameNotice, {
+  BLOCKED_NAME_INPUT_CLASS,
+  CONVEX_NAME_NOTICE_ID,
+  isConvexNameBlocked,
+} from "../components/ConvexNameNotice";
 
 // Get base path for links (always /components)
 function useBasePath() {
@@ -558,6 +563,7 @@ function EditModal({
     packageId,
   });
   const categories = useQuery(api.packages.listCategories);
+  const isAdmin = useQuery(api.auth.isAdmin);
   const updateSubmission = useMutation(api.packages.updateMySubmission);
   const generateUploadUrl = useMutation(api.packages.generateUploadUrl);
   const saveLogo = useMutation(api.packages.saveLogo);
@@ -576,6 +582,11 @@ function EditModal({
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [currentLogoUrl, setCurrentLogoUrl] = useState("");
   const [clearExistingLogo, setClearExistingLogo] = useState(false);
+
+  // Only a renamed component is checked, so legacy "Convex" names still save
+  const nameChanged =
+    componentName.trim() !== (submission?.componentName ?? "").trim();
+  const nameBlocked = isConvexNameBlocked(componentName, isAdmin, nameChanged);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [currentThumbnailUrl, setCurrentThumbnailUrl] = useState("");
   const [clearExistingThumbnail, setClearExistingThumbnail] = useState(false);
@@ -677,6 +688,7 @@ function EditModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (nameBlocked) return;
     setIsSubmitting(true);
     try {
       await updateSubmission({
@@ -806,7 +818,17 @@ function EditModal({
               value={componentName}
               onChange={(e) => setComponentName(e.target.value)}
               placeholder="Component Name"
-              className="w-full px-3 py-2 rounded-lg border border-border bg-bg-primary text-text-primary text-sm outline-none focus:border-button focus:ring-2 focus:ring-button/20"
+              aria-invalid={nameBlocked && isAdmin === false}
+              aria-describedby={nameBlocked ? CONVEX_NAME_NOTICE_ID : undefined}
+              className={`w-full px-3 py-2 rounded-lg border border-border bg-bg-primary text-text-primary text-sm outline-none focus:border-button focus:ring-2 focus:ring-button/20 ${
+                nameBlocked && isAdmin === false ? BLOCKED_NAME_INPUT_CLASS : ""
+              }`}
+            />
+            <ConvexNameNotice
+              name={componentName}
+              isAdmin={isAdmin}
+              onApply={setComponentName}
+              enforce={nameChanged}
             />
             <p className="text-xs text-text-tertiary mt-1">
               Human-readable display name
@@ -1191,7 +1213,7 @@ function EditModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || nameBlocked}
               className="flex-1 px-4 py-2 rounded-full text-sm font-normal bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50"
             >
               {isSubmitting ? "Saving..." : "Save Changes"}
