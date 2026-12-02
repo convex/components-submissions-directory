@@ -905,17 +905,67 @@ export const runSecurityScan = action({
   },
 });
 
+const SOCKET_PURL_QUOTA_COST = 100;
+const SOCKET_QUOTA_MAX_DEFERS = 3;
+
+// Zero-quota check against GET /v0/quota; returns remaining units or undefined on failure.
+async function fetchSocketQuotaRemaining(apiKey: string): Promise<number | undefined> {
+  try {
+    const resp = await fetch("https://api.socket.dev/v0/quota", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+    });
+    if (!resp.ok) return undefined;
+    const data = (await resp.json()) as { quota?: unknown };
+    return typeof data.quota === "number" ? data.quota : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Internal action: run a batched Socket.dev scan for a chunk of packages in one
-// org-scoped POST /v0/orgs/{org_slug}/purl call (paired with Snyk if enabled).
+// org-scoped POST /v0/orgs/{org_slug}/purl call.
 export const _runSocketBatchScan = internalAction({
   args: {
     packageIds: v.array(v.id("packages")),
     batchId: v.optional(v.id("securityScanBatches")),
+    quotaAttempt: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     if (args.packageIds.length === 0) return null;
     const scanCreatedAt = Date.now();
+    const quotaAttempt = args.quotaAttempt ?? 0;
+
+    // Pre-check remaining Socket quota (0 units). If below 100 units, defer the
+    // chunk until the 500/hr leaky bucket refills instead of burning a 429 error.
+    const apiKey = process.env.SOCKET_API_KEY;
+    if (apiKey && quotaAttempt < SOCKET_QUOTA_MAX_DEFERS) {
+      const remaining = await fetchSocketQuotaRemaining(apiKey);
+      if (remaining !== undefined && remaining < SOCKET_PURL_QUOTA_COST) {
+        const deficit = SOCKET_PURL_QUOTA_COST - remaining;
+        const waitMinutes = Math.max(
+          2,
+          Math.min(15, Math.ceil(deficit / 8.33) + 1),
+        );
+        console.log(
+          `Socket quota low (${remaining}/${SOCKET_PURL_QUOTA_COST}); deferring ${args.packageIds.length} packages by ${waitMinutes} min (attempt ${quotaAttempt + 1}/${SOCKET_QUOTA_MAX_DEFERS}).`,
+        );
+        await ctx.scheduler.runAfter(
+          waitMinutes * 60 * 1000,
+          internal.securityScan._runSocketBatchScan,
+          {
+            packageIds: args.packageIds,
+            batchId: args.batchId,
+            quotaAttempt: quotaAttempt + 1,
+          },
+        );
+        return null;
+      }
+    }
 
     const [pkgMap, settings] = await Promise.all([
       ctx.runQuery(internal.packages._getPackagesByIds, {

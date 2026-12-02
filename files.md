@@ -200,7 +200,7 @@ The default AI review prompt wording now uses the same v6 repo-based review mode
 
 ### `convex/securityScan.ts`
 
-Security scan backend (Node.js action file). Contains the Socket.dev provider adapter (supply chain scoring via org-scoped batch `POST /v0/orgs/{org_slug}/purl` with `purlErrors=true`, `fixable=true`, and `429 Retry-After` backoff). Provides `_runSecurityScan` (single package), `_runSocketBatchScan` (batched chunks of up to 100 PURLs in one Socket request for scheduled/backlog pacing), `runSecurityScan` (admin-only manual trigger), and `getSocketQuota` (admin-only zero-quota check via `GET /v0/quota`). Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows.
+Security scan backend (Node.js action file). Contains the Socket.dev provider adapter (supply chain scoring via org-scoped batch `POST /v0/orgs/{org_slug}/purl` with `purlErrors=true`, `fixable=true`, and `429 Retry-After` backoff). Provides `_runSecurityScan` (single package), `_runSocketBatchScan` (batched chunks of up to 250 PURLs in one Socket request with zero-cost `GET /v0/quota` pre-check and automatic refill deferral), `runSecurityScan` (admin-only manual trigger), and `getSocketQuota` (admin-only zero-quota check via `GET /v0/quota`). Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows.
 
 ### `convex/securityAdmin.ts`
 

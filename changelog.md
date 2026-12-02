@@ -57,9 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fixed Socket.dev Free-plan hourly quota exhaustion during full backlog scans and surfaced concrete Socket error details (2026-12-02 18:24 UTC)
-  - Raised `SOCKET_BATCH_CHUNK_SIZE` in `convex/packages.ts` from `25` to `100` packages per `POST /v0/orgs/{org_slug}/purl` request (and updated the pacing preview formula in `AdminSecurityTab.tsx`). Socket charges 100 quota units per request regardless of batch size (up to 1,024 PURLs), so scanning ~186 components now takes 2 requests (200 units) instead of 8 requests (800 units), staying inside the 500-unit Free-plan hourly quota instead of hitting `429` on the last ~61 components.
-  - Updated `mergeResults` in `convex/securityScan.ts` and error rows in `src/components/admin/AdminSecurityTab.tsx` to display the actual Socket error reason instead of a generic provider error message.
+- Fixed Socket.dev Free-plan hourly quota exhaustion during full backlog scans and surfaced concrete Socket error details (2026-12-02 22:47 UTC)
+  - Raised `SOCKET_BATCH_CHUNK_SIZE` in `convex/packages.ts` from `25` to `250` packages per `POST /v0/orgs/{org_slug}/purl` request (and updated the pacing preview formula and backlog dropdown default to `250` in `AdminSecurityTab.tsx`). Socket charges 100 quota units per request regardless of batch size (up to 1,024 PURLs), so scanning the full ~219-component directory now takes 1 request (100 units), leaving 400 units/hour free on the 500/hr plan.
+  - Added a zero-cost `GET /v0/quota` pre-check in `_runSocketBatchScan` (`convex/securityScan.ts`): if remaining quota is below 100 units, the chunk automatically defers via `ctx.scheduler.runAfter` until the leaky bucket refills (up to 3 defers) instead of hitting `429` and overwriting packages with `"error"`.
+  - Updated `mergeResults` in `convex/securityScan.ts` and error rows + low-quota banner in `src/components/admin/AdminSecurityTab.tsx` to display the actual Socket error reason and warn before queueing when remaining quota is below the selected batch cost.
   - Files: `convex/packages.ts`, `convex/securityScan.ts`, `src/components/admin/AdminSecurityTab.tsx`
 
 - Silenced Vite `%VITE_CONVEX_SITE_URL%` undefined env variable warning in dev and build (2026-12-02 17:11 UTC)

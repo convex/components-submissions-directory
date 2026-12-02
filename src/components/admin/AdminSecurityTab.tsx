@@ -91,7 +91,7 @@ export default function AdminSecurityTab() {
   const addSkipOwner = useMutation(api.securityAdmin.addSecurityScanSkipOwner);
   const removeSkipOwner = useMutation(api.securityAdmin.removeSecurityScanSkipOwner);
 
-  const [backlogBatchSize, setBacklogBatchSize] = useState(20);
+  const [backlogBatchSize, setBacklogBatchSize] = useState(250);
   const [isQueueing, setIsQueueing] = useState(false);
   const [customMode, setCustomMode] = useState(false);
   const [customDaysInput, setCustomDaysInput] = useState("14");
@@ -644,7 +644,7 @@ export default function AdminSecurityTab() {
                   Spread scans over time window
                 </p>
                 <p className="text-xs text-text-secondary">
-                  Send batched chunks of up to 100 packages evenly across the window instead of
+                  Send batched chunks of up to 250 packages evenly across the window instead of
                   bursting all at once.
                 </p>
               </div>
@@ -721,7 +721,7 @@ export default function AdminSecurityTab() {
                     settings.securityScanMaxPerRun,
                     Math.max(1, (backlogStats?.total ?? 200) - (backlogStats?.skipped ?? 0))
                   );
-                  const chunks = Math.max(1, Math.ceil(sampleCount / 100));
+                  const chunks = Math.max(1, Math.ceil(sampleCount / 250));
                   if (!settings.securityScanSpreadOverHour || chunks === 1) {
                     return `${sampleCount} components = ${chunks} Socket batch request${chunks === 1 ? "" : "s"} (~${chunks * 100} quota units).`;
                   }
@@ -959,11 +959,11 @@ export default function AdminSecurityTab() {
                     value={backlogBatchSize}
                     onChange={(e) => setBacklogBatchSize(Number(e.target.value))}
                     className="text-xs border border-border rounded px-2 py-1.5 bg-white text-text-primary">
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
+                    <option value={25}>25</option>
                     <option value={50}>50</option>
                     <option value={100}>100</option>
+                    <option value={250}>250</option>
+                    <option value={500}>500</option>
                   </select>
                   <button
                     type="button"
@@ -994,6 +994,25 @@ export default function AdminSecurityTab() {
                 </span>
               )}
             </div>
+
+            {socketQuota?.quota !== undefined &&
+              backlogStats &&
+              backlogStats.unscanned + backlogStats.errorCount > 0 &&
+              (() => {
+                const queuedCount = Math.min(
+                  backlogBatchSize,
+                  backlogStats.unscanned + backlogStats.errorCount
+                );
+                const neededUnits = Math.max(1, Math.ceil(queuedCount / 250)) * 100;
+                if (socketQuota.quota >= neededUnits) return null;
+                return (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                    Needs ~{neededUnits} Socket quota units ({queuedCount} packages), currently{" "}
+                    {socketQuota.quota} available. Queued chunks will automatically wait for quota
+                    refill instead of failing with 429.
+                  </p>
+                );
+              })()}
 
             {latestBatch && (
               <div className="text-[11px] text-text-secondary flex items-center justify-between gap-2 bg-bg-primary/40 rounded px-2.5 py-1.5">

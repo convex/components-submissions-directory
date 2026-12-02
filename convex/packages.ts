@@ -3850,9 +3850,9 @@ export const getSecurityScanBacklogStats = query({
 });
 
 // Socket.dev /v0/orgs/{org_slug}/purl accepts up to 1,024 PURLs per request
-// for 100 quota units. Chunking at 100 keeps a 200-package catalog to 2 calls
-// (200 quota units), comfortably under the 500-unit Free-plan hourly limit.
-const SOCKET_BATCH_CHUNK_SIZE = 100;
+// for 100 quota units. Chunking at 250 fits a ~220-package catalog in 1 call
+// (100 quota units), leaving 400 units/hour free on the Free/Team 500/hr plan.
+const SOCKET_BATCH_CHUNK_SIZE = 250;
 
 // Split a batch of packages into gentle Socket.dev chunks and schedule them
 // evenly across the configured pacing window (e.g., 60 minutes).
