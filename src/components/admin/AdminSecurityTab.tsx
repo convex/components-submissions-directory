@@ -132,12 +132,11 @@ export default function AdminSecurityTab() {
     );
   }
 
-  const anyProviderEnabled = settings.enableSocketScan || settings.enableSnykScan;
+  const anyProviderEnabled = settings.enableSocketScan;
 
   const handleToggle = async (
     key:
       | "enableSocketScan"
-      | "enableSnykScan"
       | "autoSecurityScan"
       | "securityScanSlackEnabled"
       | "securityScanSlackIssuesOnly"
@@ -488,29 +487,6 @@ export default function AdminSecurityTab() {
                 />
               </button>
             </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-text-primary">Snyk</p>
-                <p className="text-xs text-text-secondary">
-                  Vulnerability monitoring. Requires SNYK_TOKEN + SNYK_ORG_ID.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.enableSnykScan}
-                onClick={() => handleToggle("enableSnykScan", settings.enableSnykScan)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  settings.enableSnykScan ? "bg-blue-600" : "bg-gray-300"
-                }`}>
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.enableSnykScan ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
           </div>
 
           <div className="border-t border-border pt-3 space-y-3">
@@ -592,8 +568,8 @@ export default function AdminSecurityTab() {
                   Spread scans over time window
                 </p>
                 <p className="text-xs text-text-secondary">
-                  Send batched chunks of 25 packages evenly across the window instead of bursting
-                  all at once.
+                  Send batched chunks of up to 100 packages evenly across the window instead of
+                  bursting all at once.
                 </p>
               </div>
               <button
@@ -669,7 +645,7 @@ export default function AdminSecurityTab() {
                     settings.securityScanMaxPerRun,
                     Math.max(1, (backlogStats?.total ?? 200) - (backlogStats?.skipped ?? 0))
                   );
-                  const chunks = Math.max(1, Math.ceil(sampleCount / 25));
+                  const chunks = Math.max(1, Math.ceil(sampleCount / 100));
                   if (!settings.securityScanSpreadOverHour || chunks === 1) {
                     return `${sampleCount} components = ${chunks} Socket batch request${chunks === 1 ? "" : "s"} (~${chunks * 100} quota units).`;
                   }
@@ -1083,6 +1059,13 @@ export default function AdminSecurityTab() {
                             {pkg.securityScanSummary}
                           </p>
                         )}
+                        {status === "error" &&
+                          pkg.securityScanError &&
+                          pkg.securityScanError !== pkg.securityScanSummary && (
+                            <p className="text-[11px] text-amber-800 mt-1 line-clamp-2">
+                              {pkg.securityScanError}
+                            </p>
+                          )}
                         {isSafeWhileHidden && (
                           <div className="mt-1.5 inline-flex items-center gap-2 rounded bg-green-50 border border-green-200 px-2 py-1 text-[11px] text-green-800">
                             <span>Latest scan passed — ready to unhide?</span>

@@ -144,12 +144,11 @@ Configure security scanning providers and automation. See [Security scanning](/c
 | Setting | Description |
 |---------|-------------|
 | Socket.dev | Toggle Socket.dev supply chain scanning |
-| Snyk | Toggle Snyk vulnerability monitoring |
 | Auto scan on submission | Run scans on new packages automatically |
 | Scan schedule | Manual only, every 3, 5, or 7 days |
 | Backlog queue | Batch scan unscanned packages (configurable batch size) |
 
-Environment variables required: `SOCKET_API_KEY`, `SNYK_TOKEN`, `SNYK_ORG_ID`.
+Environment variables required: `SOCKET_API_KEY` (and optional `SOCKET_ORG_SLUG`).
 
 ### Display Settings
 
@@ -200,8 +199,7 @@ Some settings fall back to environment variables when not configured in the dash
 | Tremendous campaign ID | `TREMENDOUS_CAMPAIGN_ID` |
 | Tremendous funding source | `TREMENDOUS_FUNDING_SOURCE_ID` |
 | Socket.dev API key | `SOCKET_API_KEY` |
-| Snyk token | `SNYK_TOKEN` |
-| Snyk organization | `SNYK_ORG_ID` |
+| Socket.dev org slug (optional) | `SOCKET_ORG_SLUG` |
 | GitHub issue creation (messages and broadcasts) | `GITHUB_TOKEN` (needs `public_repo` classic or Issues: write fine grained on the target repos) |
 | GitHub reply sync | `GITHUB_NOTIFICATIONS_TOKEN` (classic token with `notifications` scope; falls back to `GITHUB_TOKEN`) |
 | GitLab reads (README, preflight, AI review, issues, avatar) | `GITLAB_TOKEN` (optional; personal access token with `read_api` scope, only raises the rate limit. Public gitlab.com projects work without it) |

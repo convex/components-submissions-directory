@@ -410,140 +410,7 @@ async function runSocketScan(
   );
 }
 
-// ============ SNYK PROVIDER ============
-
-async function runSnykScan(repoUrl: string): Promise<ProviderResult> {
-  const token = process.env.SNYK_TOKEN;
-  const orgId = process.env.SNYK_ORG_ID;
-  if (!token || !orgId) {
-    return {
-      status: "error",
-      findings: [],
-      recommendations: [],
-      metadata: { error: "SNYK_TOKEN or SNYK_ORG_ID not configured" },
-    };
-  }
-
-  try {
-    // Parse owner/repo from GitHub URL. Snyk imports GitHub targets only, so
-    // GitLab repos fail soft here and rely on the Socket and Devin scanners.
-    const match = repoUrl.match(
-      /github\.com\/([^/]+)\/([^/]+)/,
-    );
-    if (!match) {
-      return {
-        status: "error",
-        findings: [],
-        recommendations: [],
-        metadata: { error: "Snyk scanning requires a GitHub repository URL" },
-      };
-    }
-    const [, owner, repo] = match;
-    const repoName = repo.replace(/\.git$/, "");
-
-    // Test existing projects for this repo in the org
-    const listUrl = `https://api.snyk.io/rest/orgs/${orgId}/projects?version=2024-06-21&target_id=${encodeURIComponent(`${owner}/${repoName}`)}`;
-    const listResp = await fetch(listUrl, {
-      headers: {
-        Authorization: `token ${token}`,
-        "Content-Type": "application/vnd.api+json",
-      },
-    });
-
-    // If we can't list projects, try the v1 test endpoint as fallback
-    const testUrl = `https://api.snyk.io/v1/test/npm`;
-    const testResp = await fetch(testUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `token ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        encoding: "plain",
-        files: {
-          target: { contents: JSON.stringify({ name: repoName, version: "0.0.0" }) },
-        },
-      }),
-    });
-
-    const findings: SecurityFinding[] = [];
-    const recommendations: string[] = [];
-    let vulnCount = 0;
-    let criticalCount = 0;
-    let highCount = 0;
-
-    if (testResp.ok) {
-      const testData = await testResp.json();
-      if (testData.issues?.vulnerabilities) {
-        for (const vuln of testData.issues.vulnerabilities.slice(0, 30)) {
-          const severity = (vuln.severity || "medium").toLowerCase();
-          if (severity === "critical") criticalCount++;
-          if (severity === "high") highCount++;
-          vulnCount++;
-          findings.push({
-            provider: "snyk" as const,
-            severity: (
-              ["critical", "high", "medium", "low"].includes(severity)
-                ? severity
-                : "medium"
-            ) as SecurityFinding["severity"],
-            title: vuln.title || vuln.id || "Snyk vulnerability",
-            description:
-              vuln.description ||
-              `${vuln.packageName}@${vuln.version}: ${vuln.title || "vulnerability found"}`,
-            recommendation:
-              vuln.fixedIn?.length > 0
-                ? `Upgrade ${vuln.packageName} to ${vuln.fixedIn[0]}`
-                : "Review this vulnerability in the Snyk dashboard.",
-          });
-        }
-      }
-    } else if (listResp.ok) {
-      const listData = await listResp.json();
-      if (listData.data?.length > 0) {
-        recommendations.push(
-          "Snyk project exists for this repo. Check the Snyk dashboard for detailed results.",
-        );
-      }
-    }
-
-    if (vulnCount > 0) {
-      recommendations.push(
-        `Snyk found ${vulnCount} vulnerabilities (${criticalCount} critical, ${highCount} high). Review and patch affected dependencies.`,
-      );
-    }
-
-    return {
-      status:
-        criticalCount > 0 || highCount > 0
-          ? "unsafe"
-          : vulnCount > 0
-            ? "warning"
-            : "safe",
-      findings,
-      recommendations,
-      metadata: {
-        vulnerabilityCount: vulnCount,
-        criticalCount,
-        highCount,
-        rawSummary:
-          vulnCount > 0
-            ? `${vulnCount} vulnerabilities found (${criticalCount} critical, ${highCount} high)`
-            : "No known vulnerabilities",
-      },
-    };
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      status: "error",
-      findings: [],
-      recommendations: [],
-      metadata: { error: `Snyk scan failed: ${message}` },
-    };
-  }
-}
-
-// ============ DEVIN AI PROVIDER ============
+// ============ DEVIN AI PROVIDER (LEGACY, UNUSED) ============
 
 async function runDevinScan(
   repoUrl: string,
@@ -802,7 +669,13 @@ function mergeResults(
   } else if (status === "warning") {
     summary = `${allFindings.length} issue${allFindings.length !== 1 ? "s" : ""} found (no critical/high severity).`;
   } else {
-    summary = "All security providers encountered errors.";
+    const providerErrorDetail = results
+      .map((r) => getProviderRawSummary(r.result.metadata))
+      .filter((msg): msg is string => Boolean(msg && msg.trim()))
+      .join("; ");
+    summary = providerErrorDetail
+      ? providerErrorDetail.slice(0, 240)
+      : "Socket.dev scan encountered an error.";
   }
   if (errorNames.length > 0 && status !== "error") {
     summary += ` (${errorNames.join(", ")} errored)`;
@@ -814,7 +687,7 @@ function mergeResults(
 // Build the list of enabled provider tasks for the given package + settings.
 function buildProviderTasks(
   pkg: { repositoryUrl?: string | null; name: string; version: string },
-  settings: { enableSocketScan?: boolean; enableSnykScan?: boolean },
+  settings: { enableSocketScan?: boolean },
 ): Array<{ provider: string; run: () => Promise<ProviderResult> }> {
   const tasks: Array<{
     provider: string;
@@ -825,12 +698,6 @@ function buildProviderTasks(
     tasks.push({
       provider: "socket",
       run: () => runSocketScan(pkg.repositoryUrl!, pkg.name, pkg.version),
-    });
-  }
-  if (settings.enableSnykScan) {
-    tasks.push({
-      provider: "snyk",
-      run: () => runSnykScan(pkg.repositoryUrl!),
     });
   }
 
@@ -862,11 +729,9 @@ function buildProviderResultsForStorage(
   providerResults: Array<{ provider: string; result: ProviderResult }>,
 ) {
   const socketResult = providerResults.find((r) => r.provider === "socket");
-  const snykResult = providerResults.find((r) => r.provider === "snyk");
 
   return {
     socketResult,
-    snykResult,
     providerResults: {
       socket: socketResult
         ? {
@@ -876,20 +741,6 @@ function buildProviderResultsForStorage(
               | number
               | undefined,
             rawSummary: getProviderRawSummary(socketResult.result.metadata),
-          }
-        : undefined,
-      snyk: snykResult
-        ? {
-            status: snykResult.result.status,
-            vulnerabilityCount: snykResult.result.metadata
-              .vulnerabilityCount as number | undefined,
-            criticalCount: snykResult.result.metadata.criticalCount as
-              | number
-              | undefined,
-            highCount: snykResult.result.metadata.highCount as
-              | number
-              | undefined,
-            rawSummary: getProviderRawSummary(snykResult.result.metadata),
           }
         : undefined,
     },
@@ -947,7 +798,7 @@ async function executeScanAndSaveResult(
 
   const providerResults = await runProviderTasks(tasks);
   const merged = mergeResults(providerResults);
-  const { socketResult, snykResult, providerResults: storedProviderResults } =
+  const { socketResult, providerResults: storedProviderResults } =
     buildProviderResultsForStorage(providerResults);
 
   await ctx.runMutation(internal.packages._saveSecurityScanResultAndRun, {
@@ -961,7 +812,6 @@ async function executeScanAndSaveResult(
     createdAt: args.scanCreatedAt,
     triggeredBy: args.batchId ? "batch" : "admin",
     socketScanStatus: socketResult?.result.status,
-    snykScanStatus: snykResult?.result.status,
     batchId: args.batchId,
   });
   return true;
@@ -1075,7 +925,6 @@ export const _runSocketBatchScan = internalAction({
     ]);
 
     const enableSocket = Boolean(settings.enableSocketScan);
-    const enableSnyk = Boolean(settings.enableSnykScan);
 
     // Filter packages that have a repo URL; save errors immediately for any missing ones
     const validPackages: Array<{
@@ -1097,11 +946,11 @@ export const _runSocketBatchScan = internalAction({
         });
         continue;
       }
-      if (!enableSocket && !enableSnyk) {
+      if (!enableSocket) {
         await saveScanError(ctx, {
           packageId,
-          summary: "No security scan providers are enabled.",
-          error: "No providers enabled",
+          summary: "Socket.dev scanning is disabled.",
+          error: "Socket.dev disabled",
           createdAt: scanCreatedAt,
           batchId: args.batchId,
         });
@@ -1118,35 +967,26 @@ export const _runSocketBatchScan = internalAction({
     if (validPackages.length === 0) return null;
 
     // One batched Socket.dev POST covers the entire chunk (100 quota units total)
-    const socketResults = enableSocket
-      ? await runSocketBatchQuery(
-          validPackages.map((pkg) => ({
-            key: String(pkg._id),
-            packageName: pkg.name,
-            packageVersion: pkg.version,
-          })),
-        )
-      : new Map<string, ProviderResult>();
+    const socketResults = await runSocketBatchQuery(
+      validPackages.map((pkg) => ({
+        key: String(pkg._id),
+        packageName: pkg.name,
+        packageVersion: pkg.version,
+      })),
+    );
 
     for (const pkg of validPackages) {
       try {
         const providerResults: Array<{ provider: string; result: ProviderResult }> =
           [];
-        if (enableSocket) {
-          const socketRes = socketResults.get(String(pkg._id));
-          if (socketRes) {
-            providerResults.push({ provider: "socket", result: socketRes });
-          }
-        }
-        if (enableSnyk) {
-          const snykRes = await runSnykScan(pkg.repositoryUrl);
-          providerResults.push({ provider: "snyk", result: snykRes });
+        const socketRes = socketResults.get(String(pkg._id));
+        if (socketRes) {
+          providerResults.push({ provider: "socket", result: socketRes });
         }
 
         const merged = mergeResults(providerResults);
         const {
           socketResult,
-          snykResult,
           providerResults: storedProviderResults,
         } = buildProviderResultsForStorage(providerResults);
 
@@ -1161,7 +1001,6 @@ export const _runSocketBatchScan = internalAction({
           createdAt: scanCreatedAt,
           triggeredBy: args.batchId ? "batch" : "admin",
           socketScanStatus: socketResult?.result.status,
-          snykScanStatus: snykResult?.result.status,
           batchId: args.batchId,
         });
       } catch (error: unknown) {

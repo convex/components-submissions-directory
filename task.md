@@ -50,6 +50,7 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - [x] 2026-12-02 00:35 UTC Component directory URL link (`buildComponentDirectoryUrl`) added to `shared/securityMessages.ts` and `AdminSecurityTab.tsx`; signed-in dev walkthrough confirmed working. Verified: `tsc -p convex`, `tsc -b`
   - [x] 2026-12-02 17:22 UTC Exclude `securityHidden` components from `searchPackagesByTerm` (`GET /api/components/search?q=...`) in `convex/packages.ts`. Verified: `tsc -p convex`, `npx convex dev --once`
   - [x] 2026-12-02 17:52 UTC Update `ComponentDetail.tsx` security modal Socket.dev link to `https://socket.dev/npm/package/<packageName>` (`buildSocketNpmUrl`) and restyle sidebar trigger to "Analyze security with Socket" with `ShieldChevron` icon matching "How to get help". Verified: `tsc -b`
+  - [x] 2026-12-02 18:24 UTC Remove Snyk across backend, UI, and in-app docs (Socket.dev only), raise `SOCKET_BATCH_CHUNK_SIZE` from `25` to `100` (200 quota units for ~186 components instead of 800, fixing the 500-unit Free-plan hourly quota `429` errors), and surface concrete Socket error details in `mergeResults` and `AdminSecurityTab.tsx`. Verified: `npx convex dev --once`, `tsc -p convex --noEmit`, `tsc -b`, `npm run build`, `convex-doctor --diff HEAD` (99/100)
   - [ ] Prod: `npx convex deploy` and Netlify deploy
 
 - [ ] Block "Convex" in community component names (PRD: `prds/component-name-no-convex.md`)

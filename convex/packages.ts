@@ -3722,11 +3722,7 @@ function formatLatestSecurityScan(
   status: NonNullable<Doc<"packages">["securityScanStatus"]>,
   latestRun: Doc<"securityScanRuns"> | null,
 ) {
-  const providerCount = [
-    pkg.socketScanStatus,
-    pkg.snykScanStatus,
-    pkg.devinScanStatus,
-  ].filter(Boolean).length;
+  const providerCount = pkg.socketScanStatus ? 1 : 0;
 
   return {
     status,
@@ -3744,8 +3740,6 @@ function formatLatestSecurityScan(
     recommendations: latestRun?.recommendations ?? [],
     providerStatuses: {
       socket: pkg.socketScanStatus,
-      snyk: pkg.snykScanStatus,
-      devin: pkg.devinScanStatus,
     },
   };
 }
@@ -3819,7 +3813,10 @@ export const getSecurityScanBacklogStats = query({
   },
 });
 
-const SOCKET_BATCH_CHUNK_SIZE = 25;
+// Socket.dev /v0/orgs/{org_slug}/purl accepts up to 1,024 PURLs per request
+// for 100 quota units. Chunking at 100 keeps a 200-package catalog to 2 calls
+// (200 quota units), comfortably under the 500-unit Free-plan hourly limit.
+const SOCKET_BATCH_CHUNK_SIZE = 100;
 
 // Split a batch of packages into gentle Socket.dev chunks and schedule them
 // evenly across the configured pacing window (e.g., 60 minutes).
@@ -3918,9 +3915,7 @@ export const scheduledSecurityScanCheck = internalMutation({
     const scheduleDays = settings.securityScanScheduleDays;
     if (scheduleDays <= 0) return null;
 
-    const anyProviderEnabled =
-      settings.enableSocketScan || settings.enableSnykScan;
-    if (!anyProviderEnabled) return null;
+    if (!settings.enableSocketScan) return null;
 
     // 1-hour drift buffer so a Daily (1 day) schedule never skips a day
     const cutoff =
@@ -4018,10 +4013,6 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", "enableSocketScan"))
     .first();
-  const enableSnykScan = await ctx.db
-    .query("adminSettings")
-    .withIndex("by_key", (q) => q.eq("key", "enableSnykScan"))
-    .first();
   const autoSecurityScan = await ctx.db
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", "autoSecurityScan"))
@@ -4105,7 +4096,7 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     defaultRewardAmount: defaultRewardAmount?.value ?? 25,
     apiAccessEnabled: apiAccessEnabled?.value || false,
     enableSocketScan: enableSocketScan?.value || false,
-    enableSnykScan: enableSnykScan?.value || false,
+    enableSnykScan: false,
     enableDevinScan: false,
     autoSecurityScan: autoSecurityScan?.value || false,
     securityScanScheduleDays: securityScanScheduleDays?.value ?? 0,

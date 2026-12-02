@@ -2971,13 +2971,6 @@ function AiReviewHistoryPanel({
                                 ` (${run.providerResults.socket.rawSummary})`}
                             </span>
                           )}
-                          {run.providerResults.snyk && (
-                            <span className="text-[11px] px-2 py-0.5 rounded-full border border-border text-text-secondary">
-                              Snyk: {run.providerResults.snyk.status}
-                              {run.providerResults.snyk.rawSummary &&
-                                ` (${run.providerResults.snyk.rawSummary})`}
-                            </span>
-                          )}
                         </div>
 
                         {/* Findings list */}
@@ -4713,7 +4706,7 @@ function InlineActions({
                   ? "No repository URL available for security scan"
                   : isScanning
                     ? "Security scan in progress..."
-                    : "Run security scan (Socket.dev + Snyk)"
+                    : "Run security scan (Socket.dev)"
               }
             >
               <button

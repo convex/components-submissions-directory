@@ -97,7 +97,7 @@ The "How to get help" modal in the sidebar:
 The "Community scan via Socket.dev" link in the sidebar opens a modal showing the latest security scan results for the component:
 
 - **Status** line indicating whether the component has been scanned and the scan date
-- **Providers** section listing Socket.dev and Snyk with links to run your own scan
+- **Providers** section listing Socket.dev with a link to run your own scan
 - **Recommendations** from the automated scan (when available)
 - **Contact the component author** section with a link to the repository's Issues page (shown when findings or recommendations exist)
 - **Third-party component notice** reminding users that community components are not maintained by Convex

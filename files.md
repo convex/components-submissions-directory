@@ -200,7 +200,7 @@ The default AI review prompt wording now uses the same v6 repo-based review mode
 
 ### `convex/securityScan.ts`
 
-Security scan backend (Node.js action file). Contains provider adapters for Socket.dev (supply chain scoring via org-scoped batch `POST /v0/orgs/{org_slug}/purl` with `purlErrors=true`, `fixable=true`, and `429 Retry-After` backoff) and Snyk (vulnerability testing). Provides `_runSecurityScan` (single package), `_runSocketBatchScan` (batched chunks of 25 PURLs in one Socket request for scheduled/backlog pacing), `runSecurityScan` (admin-only manual trigger), and `getSocketQuota` (admin-only zero-quota check via `GET /v0/quota`). Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows.
+Security scan backend (Node.js action file). Contains the Socket.dev provider adapter (supply chain scoring via org-scoped batch `POST /v0/orgs/{org_slug}/purl` with `purlErrors=true`, `fixable=true`, and `429 Retry-After` backoff). Provides `_runSecurityScan` (single package), `_runSocketBatchScan` (batched chunks of up to 100 PURLs in one Socket request for scheduled/backlog pacing), `runSecurityScan` (admin-only manual trigger), and `getSocketQuota` (admin-only zero-quota check via `GET /v0/quota`). Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows.
 
 ### `convex/securityAdmin.ts`
 
@@ -699,7 +699,7 @@ Markdown documentation files for the admin documentation system:
 - `admin-packages.md` - Package management (author toggle, Component Details editor, rewards)
 - `admin-review.md` - Review workflow, statuses, and rewards
 - `admin-ai-review.md` - AI review system (v6 criteria, automation workflow, review history drawer)
-- `admin-security-scan.md` - Security scanning system (Socket.dev, Snyk providers, manual/batch/auto/scheduled scanning, backlog queue, settings, public visibility, env vars, data model, troubleshooting)
+- `admin-security-scan.md` - Security scanning system (Socket.dev provider, manual/batch/auto/scheduled scanning, backlog queue, settings, public visibility, env vars, data model, troubleshooting)
 - `admin-seo.md` - Content generation (v2 unified flow, SKILL.md, rate limiting, custom prompts)
 - `admin-thumbnails.md` - Thumbnail management
 - `admin-settings.md` - Admin settings panel (AI automation, content prompts, category management, Tremendous rewards, environment variables, pointer to Broadcast)
@@ -730,7 +730,7 @@ Admin Users tab. Search, status filter, deactivated and banned count pills, rows
 
 ### `src/components/admin/AdminSecurityTab.tsx`
 
-Top-level Admin Security tab rendered next to Users. Displays security KPI summary cards, Socket.dev/Snyk provider toggles, Daily and custom-day (`1..365`) schedule selector, Slack reporting toggle and mode selector (`Issues only` vs `All completed scans`) with live Slack message preview, manual backlog scan runner, recent batch status banner, and a filterable Components Security table with per-row GitHub draft notification modal, reversible Security Hide toggle + notice editor, clean re-scan unhide prompt, and Re-scan action.
+Top-level Admin Security tab rendered next to Users. Displays security KPI summary cards, Socket.dev provider toggle, Daily and custom-day (`1..365`) schedule selector, pacing and Socket quota check controls, Slack reporting toggle and mode selector (`Issues only` vs `All completed scans`) with live Slack message preview, manual backlog scan runner, recent batch status banner, and a filterable Components Security table with per-row GitHub draft notification modal, reversible Security Hide toggle + notice editor, clean re-scan unhide prompt, and Re-scan action.
 
 ### `mockups/security-admin-preview.html`
 

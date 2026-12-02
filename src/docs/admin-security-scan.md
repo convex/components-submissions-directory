@@ -2,16 +2,15 @@
 
 The security scan system analyzes package repositories using external security providers. Scan results are visible to admins in the review workflow and to users on component detail and submissions pages.
 
-## Providers
+## Provider
 
-Two providers are currently supported:
+Security scans use Socket.dev:
 
 | Provider | What it checks | Env variables |
 |----------|---------------|---------------|
-| Socket.dev | Supply chain risks, known malware, CVEs, license violations | `SOCKET_API_KEY` |
-| Snyk | Known vulnerabilities, dependency security | `SNYK_TOKEN`, `SNYK_ORG_ID` |
+| Socket.dev | Supply chain risks, known malware, CVEs, license violations | `SOCKET_API_KEY`, optional `SOCKET_ORG_SLUG` |
 
-Each provider can be enabled or disabled independently in admin settings. At least one provider must be enabled for scanning to work.
+Socket.dev can be enabled or disabled in admin settings.
 
 ## Running a scan
 
@@ -53,7 +52,6 @@ Located in the admin Settings tab under "Security Scan Settings":
 | Setting | Description |
 |---------|-------------|
 | Socket.dev toggle | Enable or disable Socket.dev provider |
-| Snyk toggle | Enable or disable Snyk provider |
 | Auto scan on submission | Scan new packages automatically |
 | Scan schedule | Manual only, every 3, 5, or 7 days |
 | Backlog queue | Batch scan unscanned packages with configurable batch size |
@@ -94,7 +92,7 @@ Security scan status is stored on each package as a denormalized snapshot:
 The sidebar shows a "Community scan via Socket.dev" link that opens a modal with:
 
 - Scan status and date
-- Provider links (to Socket.dev and Snyk for self-service scanning)
+- Provider link to Socket.dev for self-service scanning
 - Recommendations (if any)
 - Contact author section with GitHub Issues link (when findings exist)
 - Third-party component notice
@@ -112,14 +110,13 @@ Set these in the Convex dashboard (not `.env.local`):
 | Variable | Required for |
 |----------|-------------|
 | `SOCKET_API_KEY` | Socket.dev scans |
-| `SNYK_TOKEN` | Snyk scans |
-| `SNYK_ORG_ID` | Snyk scans |
+| `SOCKET_ORG_SLUG` | Optional Socket.dev org slug (auto-resolved if omitted) |
 
 ## Data model
 
 Scan results are stored in two places:
 
-1. **packages table** (denormalized snapshot): `securityScanStatus`, `securityScanSummary`, `securityScanUpdatedAt`, `socketScanStatus`, `snykScanStatus`
+1. **packages table** (denormalized snapshot): `securityScanStatus`, `securityScanSummary`, `securityScanUpdatedAt`, `socketScanStatus`
 2. **securityScanRuns table** (full history): complete findings, recommendations, per-provider metadata, and timestamps
 
 The `securityScanRuns` table is indexed by `packageId` and `createdAt` for efficient history queries.
@@ -129,7 +126,6 @@ The `securityScanRuns` table is indexed by `packageId` and `createdAt` for effic
 | Issue | Solution |
 |-------|----------|
 | Scan stuck on "Scanning" | Check Convex function logs for errors. The scan runs in the background via scheduler. |
-| Socket.dev errors | Verify `SOCKET_API_KEY` is set and the key has the correct scopes |
-| Snyk errors | Verify `SNYK_TOKEN` and `SNYK_ORG_ID` are set |
-| No providers enabled warning | Enable at least one provider in Security Scan Settings |
+| Socket.dev errors | Verify `SOCKET_API_KEY` is set and check remaining Socket quota in the Security tab |
+| No providers enabled warning | Enable Socket.dev in Security Scan Settings |
 | Backlog shows 0 unscanned | All packages with repository URLs have been scanned |

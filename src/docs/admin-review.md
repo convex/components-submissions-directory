@@ -137,7 +137,7 @@ The Review row in the expanded package view provides:
 | Action | Description |
 |--------|-------------|
 | AI Review | Run or view AI review results |
-| Security Scan | Queue a security scan using Socket.dev and Snyk |
+| Security Scan | Queue a security scan using Socket.dev |
 | Review history | Open tabbed panel with AI review and security scan history |
 
 The Review history button shows a combined count of all review and scan runs. The panel has separate tabs for AI Reviews and Security Scans. See [Security scanning](/components/documentation/admin-security-scan) for provider configuration and backlog scanning.

@@ -40,7 +40,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - og-meta also embeds the component it already fetched as `<script type="application/json" id="component-data">` before `</body>`, with `<`, `>`, `&`, U+2028 and U+2029 escaped. `useComponentBySlug` starts from it for that slug, so the first render no longer waits on the CORS-preflighted `/api/query` POST (OPTIONS ~0.38s then POST ~0.36-0.50s from Perth). The HTTP query and live subscription still run as before and replace it. The block is read once and removed, so client-side navigation to other components is unaffected. It isn't executable, so the CSP's script hashes don't apply.
   - Files: `netlify/edge-functions/og-meta.ts`, `src/lib/convexHttp.ts`, `tests/og-meta-component-data.test.ts` (new)
 
+### Removed
+
+- Removed Snyk from security scanning execution, admin controls, modals, and in-app docs so Socket.dev is the sole security provider (2026-12-02 18:24 UTC)
+  - Removed `runSnykScan` and Snyk scheduling/reporting from `convex/securityScan.ts` and `convex/packages.ts` while preserving optional legacy schema fields so historical scan documents remain valid.
+  - Removed the Snyk toggle, badges, links, and documentation references from `AdminSecurityTab.tsx`, `Admin.tsx`, `ComponentDetail.tsx`, `Submit.tsx`, and `src/docs/`.
+  - Files: `convex/securityScan.ts`, `convex/packages.ts`, `src/components/admin/AdminSecurityTab.tsx`, `src/pages/Admin.tsx`, `src/pages/ComponentDetail.tsx`, `src/pages/Submit.tsx`, `src/docs/admin-security-scan.md`, `src/docs/admin-settings.md`, `src/docs/admin-review.md`, `src/docs/component-detail.md`, `src/docs/submit.md`
+
 ### Fixed
+
+- Fixed Socket.dev Free-plan hourly quota exhaustion during full backlog scans and surfaced concrete Socket error details (2026-12-02 18:24 UTC)
+  - Raised `SOCKET_BATCH_CHUNK_SIZE` in `convex/packages.ts` from `25` to `100` packages per `POST /v0/orgs/{org_slug}/purl` request (and updated the pacing preview formula in `AdminSecurityTab.tsx`). Socket charges 100 quota units per request regardless of batch size (up to 1,024 PURLs), so scanning ~186 components now takes 2 requests (200 units) instead of 8 requests (800 units), staying inside the 500-unit Free-plan hourly quota instead of hitting `429` on the last ~61 components.
+  - Updated `mergeResults` in `convex/securityScan.ts` and error rows in `src/components/admin/AdminSecurityTab.tsx` to display the actual Socket error reason instead of a generic provider error message.
+  - Files: `convex/packages.ts`, `convex/securityScan.ts`, `src/components/admin/AdminSecurityTab.tsx`
 
 - Silenced Vite `%VITE_CONVEX_SITE_URL%` undefined env variable warning in dev and build (2026-12-02 17:11 UTC)
   - Added `optionalConvexSiteUrl` (`transformIndexHtml` with `order: "pre"`) in `vite.config.ts` to clear `%VITE_CONVEX_SITE_URL%` before Vite's HTML env pass when `VITE_CONVEX_SITE_URL` is unset. Leaves the placeholder intact when the variable is set, preserves the existing `.convex.site` fallback in `index.html`, and runs before `contentSecurityPolicy` so production CSP hashes stay in sync.

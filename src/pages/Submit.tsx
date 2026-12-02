@@ -1893,7 +1893,6 @@ function SubmitSecurityReportModal({
     recommendations: string[];
     providerStatuses: {
       socket?: string;
-      snyk?: string;
     };
   };
   repositoryUrl?: string;
@@ -1924,11 +1923,9 @@ function SubmitSecurityReportModal({
 
   const providerNames: Record<string, string> = {
     socket: "Socket.dev",
-    snyk: "Snyk",
   };
   const providerUrls: Record<string, string> = {
     socket: "https://socket.dev",
-    snyk: "https://snyk.io",
   };
   const hasFindings = scanData.findings.length > 0 || scanData.recommendations.length > 0;
 

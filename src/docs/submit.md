@@ -104,7 +104,7 @@ After submitting, you can:
 Each component on the submissions page has a "Security" button in the expanded action row (next to npm, Repo, Website, Demo). Clicking it opens a security report modal showing:
 
 - Scan status (not scanned, safe, warnings, or alerts)
-- Provider links to Socket.dev and Snyk
+- Provider link to Socket.dev
 - Recommendations from the latest scan
 - Contact author section linking to the repository's Issues page (GitHub or GitLab)
 

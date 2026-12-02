@@ -656,7 +656,6 @@ function SecurityReportModal({
     recommendations: string[];
     providerStatuses: {
       socket?: string;
-      snyk?: string;
     };
   };
   packageName: string;
@@ -690,11 +689,9 @@ function SecurityReportModal({
 
   const providerNames: Record<string, string> = {
     socket: "Socket.dev",
-    snyk: "Snyk",
   };
   const providerUrls: Record<string, string> = {
     socket: buildSocketNpmUrl(packageName) ?? "https://socket.dev",
-    snyk: "https://snyk.io",
   };
   const hasFindings = scanData.findings.length > 0 || scanData.recommendations.length > 0;
 
@@ -727,7 +724,7 @@ function SecurityReportModal({
             </section>
           )}
 
-          {/* Providers - only show known providers with a public URL (e.g. socket, snyk) */}
+          {/* Providers - only show known providers with a public URL (Socket.dev) */}
           {Object.entries(scanData.providerStatuses).some(([key, v]) => v && providerUrls[key]) && (
             <section>
               <h3 className="text-xs font-medium uppercase tracking-wider text-text-primary mb-2">
