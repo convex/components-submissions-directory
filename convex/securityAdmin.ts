@@ -6,6 +6,7 @@
 
 import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { getAdminIdentity, requireAdminIdentity } from "./auth";
 import { parseGitHubRepo } from "./githubIssues";
 import { insertPackageComment, MAX_MESSAGE_LENGTH } from "./packageMessaging";
@@ -463,6 +464,7 @@ export const setSecurityApproval = mutation({
     packageId: v.id("packages"),
     approved: v.boolean(),
     note: v.optional(v.string()),
+    alsoNotifySlack: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -494,6 +496,20 @@ export const setSecurityApproval = mutation({
         pkg,
         summary: `Marked v${pkg.version} reviewed OK${trimmedNote ? `: ${trimmedNote}` : ""}`,
       });
+
+      if (args.alsoNotifySlack) {
+        const displayName = pkg.componentName ?? pkg.name;
+        const lines = [
+          "Security review: marked OK",
+          `${displayName} (${pkg.name}@${pkg.version})`,
+          `Reviewed by: ${admin.identity.name ?? admin.email}`,
+        ];
+        if (trimmedNote) lines.push(`Note: ${trimmedNote}`);
+        if (pkg.slug) lines.push(`https://www.convex.dev/components/${pkg.slug}`);
+        await ctx.scheduler.runAfter(0, internal.slack.sendMessage, {
+          text: lines.join("\n"),
+        });
+      }
     } else {
       const latestRun = await ctx.db
         .query("securityScanRuns")

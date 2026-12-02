@@ -123,6 +123,7 @@ export default function AdminSecurityTab() {
   // Mark OK (version-scoped security override) modal state
   const [approveTarget, setApproveTarget] = useState<ApproveModalTarget | null>(null);
   const [approveNote, setApproveNote] = useState("");
+  const [approveAlsoSlack, setApproveAlsoSlack] = useState(true);
   const [savingApproval, setSavingApproval] = useState(false);
   const [revokingApprovalId, setRevokingApprovalId] = useState<string | null>(null);
 
@@ -410,6 +411,7 @@ export default function AdminSecurityTab() {
       scanSummary: pkg.securityScanSummary,
     });
     setApproveNote("");
+    setApproveAlsoSlack(true);
   };
 
   const handleConfirmApprove = async () => {
@@ -420,9 +422,12 @@ export default function AdminSecurityTab() {
         packageId: approveTarget.packageId,
         approved: true,
         note: approveNote.trim() || undefined,
+        alsoNotifySlack: approveAlsoSlack,
       });
       toast.success(
-        `Marked ${approveTarget.displayName} v${approveTarget.version} as reviewed OK`
+        `Marked ${approveTarget.displayName} v${approveTarget.version} as reviewed OK${
+          approveAlsoSlack ? " and posted to Slack" : ""
+        }`
       );
       setApproveTarget(null);
     } catch (err) {
@@ -1525,6 +1530,15 @@ export default function AdminSecurityTab() {
                 className="w-full text-xs border border-border rounded-lg p-2.5 bg-white text-text-primary focus:outline-none focus:border-text-primary"
               />
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-text-primary">
+              <input
+                type="checkbox"
+                checked={approveAlsoSlack}
+                onChange={(e) => setApproveAlsoSlack(e.target.checked)}
+              />
+              <span>Also post this review (with note) to the team Slack channel</span>
+            </label>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
               <button
