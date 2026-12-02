@@ -9,6 +9,7 @@ import { buildCategoryUrls } from "../shared/categoryUrls";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { isOfficialComponent } from "../shared/officialComponents";
 import { isSupportedRepoUrl, repoHostLabel } from "../shared/repoUrl";
+import { DEFAULT_SECURITY_HIDDEN_MESSAGE } from "../shared/securityMessages";
 import { resolveApiCaller, rateLimitHeaders, type ApiCallerResult } from "./apiKeys";
 import { BADGE_COLORS, escapeXml, renderBadge } from "./badgeSvg";
 
@@ -271,8 +272,50 @@ function isPublicPackage(
     pkg.reviewStatus === "approved" &&
     pkg.visibility !== "hidden" &&
     pkg.visibility !== "archived" &&
-    !pkg.markedForDeletion
+    !pkg.markedForDeletion &&
+    !pkg.securityHidden
   );
+}
+
+function isSecurityHiddenPublicPackage(pkg: Doc<"packages"> | null): boolean {
+  return (
+    pkg !== null &&
+    pkg.reviewStatus === "approved" &&
+    pkg.visibility !== "hidden" &&
+    pkg.visibility !== "archived" &&
+    !pkg.markedForDeletion &&
+    pkg.securityHidden === true
+  );
+}
+
+function buildSecurityHiddenMarkdown(pkg: Doc<"packages">): string {
+  const title = pkg.componentName || pkg.name || "Component";
+  const notice = pkg.securityHiddenMessage || DEFAULT_SECURITY_HIDDEN_MESSAGE;
+  const lines = [
+    `# ${title}`,
+    "",
+    "Status: Temporarily hidden pending security review",
+    "",
+    notice,
+  ];
+  if (pkg.securityHiddenIssueUrl) {
+    lines.push("", `Security review issue: ${pkg.securityHiddenIssueUrl}`);
+  }
+  lines.push(
+    "",
+    "Install commands and documentation are temporarily withheld until the review is resolved.",
+  );
+  return lines.join("\n");
+}
+
+function buildSecurityHiddenJson(pkg: Doc<"packages">, slug: string) {
+  return {
+    securityHidden: true,
+    slug,
+    componentName: pkg.componentName || pkg.name,
+    message: pkg.securityHiddenMessage || DEFAULT_SECURITY_HIDDEN_MESSAGE,
+    issueUrl: pkg.securityHiddenIssueUrl ?? null,
+  };
 }
 
 // ============ MARKDOWN ENDPOINT ============
@@ -293,6 +336,13 @@ http.route({
     const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
       slug,
     });
+
+    if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+      return new Response(buildSecurityHiddenMarkdown(pkg), {
+        status: 200,
+        headers: markdownHeaders(),
+      });
+    }
 
     if (!isPublicPackage(pkg)) {
       return new Response(`# Not Found\n\nComponent "${slug}" not found.`, {
@@ -329,6 +379,13 @@ http.route({
     const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
       slug,
     });
+
+    if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+      return new Response(buildSecurityHiddenMarkdown(pkg), {
+        status: 200,
+        headers: markdownHeaders(),
+      });
+    }
 
     if (
       !isPublicPackage(pkg) ||
@@ -688,6 +745,13 @@ http.route({
     const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
       slug,
     });
+
+    if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+      return new Response(buildSecurityHiddenMarkdown(pkg), {
+        status: 200,
+        headers: llmsTxtHeaders(),
+      });
+    }
 
     if (!isPublicPackage(pkg)) {
       return new Response(`# Not Found\n\nComponent "${slug}" not found.`, {
@@ -1187,6 +1251,14 @@ http.route({
       slug,
     });
 
+    if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+      await logApiRequest(ctx, request, caller, "detail", 200, startTime, slug);
+      return new Response(
+        JSON.stringify(buildSecurityHiddenJson(pkg, slug)),
+        { status: 200, headers: apiJsonHeaders(caller.rateLimit) },
+      );
+    }
+
     if (!isPublicPackage(pkg)) {
       await logApiRequest(ctx, request, caller, "detail", 404, startTime, slug);
       return new Response(
@@ -1234,6 +1306,14 @@ http.route({
     const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
       slug,
     });
+
+    if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+      await logApiRequest(ctx, request, caller, "install", 200, startTime, slug);
+      return new Response(
+        JSON.stringify(buildSecurityHiddenJson(pkg, slug)),
+        { status: 200, headers: apiJsonHeaders(caller.rateLimit) },
+      );
+    }
 
     if (!isPublicPackage(pkg)) {
       await logApiRequest(ctx, request, caller, "install", 404, startTime, slug);

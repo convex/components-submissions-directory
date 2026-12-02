@@ -270,6 +270,13 @@ const applicationTables = {
     socketScanStatus: v.optional(v.string()),
     snykScanStatus: v.optional(v.string()),
     devinScanStatus: v.optional(v.string()),
+    // Reversible security quarantine: keeps the component URL live with a safe
+    // notice and optional GitHub issue link while hiding listing contents.
+    securityHidden: v.optional(v.boolean()),
+    securityHiddenAt: v.optional(v.number()),
+    securityHiddenBy: v.optional(v.string()),
+    securityHiddenIssueUrl: v.optional(v.string()),
+    securityHiddenMessage: v.optional(v.string()),
   })
     .index("by_name", ["name"])
     .index("by_submitted_at", ["submittedAt"])
@@ -285,6 +292,8 @@ const applicationTables = {
       "markedForDeletion",
     ])
     .index("by_featured_and_reviewStatus", ["featured", "reviewStatus"])
+    .index("by_securityScanStatus", ["securityScanStatus"])
+    .index("by_securityHidden", ["securityHidden"])
     .searchIndex("search_name", {
       searchField: "name",
       filterFields: ["visibility", "reviewStatus"],
@@ -567,6 +576,31 @@ const applicationTables = {
     triggeredBy: v.optional(v.string()),
   }).index("by_package_and_created", ["packageId", "createdAt"]),
 
+  // Batch tracker for scheduled and manual-backlog security scan runs so
+  // Slack receives one rolled-up summary when a batch completes.
+  securityScanBatches: defineTable({
+    source: v.union(v.literal("scheduled"), v.literal("manual_backlog")),
+    status: v.union(v.literal("running"), v.literal("completed")),
+    total: v.number(),
+    completed: v.number(),
+    safe: v.number(),
+    warning: v.number(),
+    unsafe: v.number(),
+    errors: v.number(),
+    flaggedPackages: v.array(
+      v.object({
+        packageId: v.id("packages"),
+        name: v.string(),
+        slug: v.optional(v.string()),
+        status: v.string(),
+        summary: v.optional(v.string()),
+      }),
+    ),
+    startedAt: v.number(),
+    completedAt: v.optional(v.number()),
+    slackNotified: v.optional(v.boolean()),
+  }).index("by_startedAt", ["startedAt"]),
+
   // Reward payments tracking (Tremendous integration)
   payments: defineTable({
     packageId: v.optional(v.id("packages")),
@@ -606,6 +640,13 @@ const applicationTables = {
     key: v.string(),
     value: v.number(),
   }).index("by_key", ["key"]),
+
+  // GitHub owner/org usernames excluded from automated and backlog security scans
+  securityScanSkipOwners: defineTable({
+    owner: v.string(),
+    addedAt: v.number(),
+    addedBy: v.optional(v.string()),
+  }).index("by_owner", ["owner"]),
 
   // Badge fetch analytics - one row per fetch, aggregate in queries
   // Tracks views when component authors embed badges in their READMEs

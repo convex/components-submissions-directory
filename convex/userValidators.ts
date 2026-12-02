@@ -18,6 +18,7 @@ export const userActivityTypeValidator = v.union(
   v.literal("readme_refresh_requested"),
   v.literal("media_updated"),
   v.literal("visibility_changed"),
+  v.literal("security_hidden_changed"),
   v.literal("deletion_requested"),
   v.literal("deletion_cancelled"),
   v.literal("rereview_requested"),
@@ -45,6 +46,7 @@ export type UserActivityCategory = Infer<typeof userActivityCategoryValidator>;
 const CATEGORY_BY_TYPE: Record<UserActivityType, UserActivityCategory> = {
   submitted: "submission",
   visibility_changed: "submission",
+  security_hidden_changed: "submission",
   deletion_requested: "submission",
   deletion_cancelled: "submission",
   rereview_requested: "submission",

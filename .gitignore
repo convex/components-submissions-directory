@@ -32,6 +32,7 @@ prds/
 badge-palette-preview.html
 component-report.html
 mockups/
+security-admin-preview.html
 
 # Netlify CLI build output and local state. Never commit it: a stale copy with
 # another machine's paths was checked in by accident.

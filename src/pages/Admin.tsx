@@ -84,6 +84,7 @@ import AiLoadingDots from "../components/AiLoadingDots";
 import DownloadsGrowthTab from "../components/DownloadsGrowthTab";
 import AdminActivityTab from "../components/admin/AdminActivityTab";
 import AdminUsersTab from "../components/admin/AdminUsersTab";
+import AdminSecurityTab from "../components/admin/AdminSecurityTab";
 import Tooltip from "../components/HoverTooltip";
 import { AI_REVIEW_PROMPT_STATUS_LABEL } from "../../shared/aiReviewPromptMeta";
 import { parseRepoUrl, repoHostLabel } from "../../shared/repoUrl";
@@ -135,12 +136,6 @@ const ADMIN_SETTINGS_SECTIONS: Array<AdminSettingsSection> = [
     label: "Submit Listing Settings",
     shortLabel: "Submit",
     icon: <Files size={14} weight="bold" />,
-  },
-  {
-    id: "settings-security-scan",
-    label: "Security Scan Settings",
-    shortLabel: "Security",
-    icon: <ShieldCheck size={14} weight="bold" />,
   },
   {
     id: "settings-ai-review",
@@ -6843,276 +6838,6 @@ function SubmitListingSettingsPanel() {
   );
 }
 
-// Security Scan Settings Panel
-function SecurityScanSettingsPanel() {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const settings = useQuery(api.packages.getAdminSettings);
-  const updateSetting = useMutation(api.packages.updateAdminSetting);
-  const updateNumericSetting = useMutation(
-    api.packages.updateAdminSettingNumeric,
-  );
-  const backlogStats = useQuery(api.packages.getSecurityScanBacklogStats);
-  const runBacklog = useMutation(api.packages.runSecurityScanBacklog);
-  const [isQueueing, setIsQueueing] = useState(false);
-  const [backlogBatchSize, setBacklogBatchSize] = useState(20);
-
-  if (!settings) return null;
-
-  const handleToggle = async (
-    key: "enableSocketScan" | "enableSnykScan" | "autoSecurityScan",
-    currentValue: boolean,
-  ) => {
-    try {
-      await updateSetting({ key, value: !currentValue });
-      toast.success("Setting updated");
-    } catch (error) {
-      toast.error("Failed to update setting");
-    }
-  };
-
-  const handleScheduleChange = async (days: number) => {
-    try {
-      await updateNumericSetting({
-        key: "securityScanScheduleDays",
-        value: days,
-      });
-      toast.success("Schedule updated");
-    } catch (error) {
-      toast.error("Failed to update schedule");
-    }
-  };
-
-  const anyProviderEnabled =
-    settings.enableSocketScan || settings.enableSnykScan;
-
-  return (
-    <div className="bg-white rounded-lg border border-border overflow-hidden mb-6">
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between px-4 py-3 hover:bg-bg-hover transition-colors"
-      >
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={16} weight="bold" className="text-green-600" />
-          <span className="text-sm font-medium text-text-primary">
-            Security Scan Settings
-          </span>
-        </div>
-        {isExpanded ? (
-          <CaretUp size={16} weight="bold" className="text-text-secondary" />
-        ) : (
-          <CaretDown size={16} weight="bold" className="text-text-secondary" />
-        )}
-      </button>
-      {isExpanded && (
-        <div className="px-4 pb-4 space-y-4 border-t border-border pt-4">
-          <p className="text-xs text-text-secondary">
-            Configure which security scan providers to use and when to run them.
-            Each provider requires API credentials set in Convex environment
-            variables.
-          </p>
-
-          {/* Provider toggles */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Socket.dev
-                </p>
-                <p className="text-xs text-text-secondary">
-                  Supply chain scanning. Requires SOCKET_API_KEY.
-                </p>
-              </div>
-              <button
-                onClick={() =>
-                  handleToggle("enableSocketScan", settings.enableSocketScan)
-                }
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  settings.enableSocketScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.enableSocketScan
-                      ? "translate-x-6"
-                      : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-text-primary">Snyk</p>
-                <p className="text-xs text-text-secondary">
-                  Vulnerability monitoring. Requires SNYK_TOKEN + SNYK_ORG_ID.
-                </p>
-              </div>
-              <button
-                onClick={() =>
-                  handleToggle("enableSnykScan", settings.enableSnykScan)
-                }
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  settings.enableSnykScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.enableSnykScan ? "translate-x-6" : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-
-          {/* Automation settings */}
-          <div className="border-t border-border pt-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Auto scan on submission
-                </p>
-                <p className="text-xs text-text-secondary">
-                  Automatically run security scan when a new package is
-                  submitted.
-                </p>
-              </div>
-              <button
-                onClick={() =>
-                  handleToggle("autoSecurityScan", settings.autoSecurityScan)
-                }
-                disabled={!anyProviderEnabled}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                  settings.autoSecurityScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.autoSecurityScan
-                      ? "translate-x-6"
-                      : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Scan schedule
-                </p>
-                <p className="text-xs text-text-secondary">
-                  How often to re-scan packages with repository URLs.
-                </p>
-              </div>
-              <select
-                value={settings.securityScanScheduleDays}
-                onChange={(e) => handleScheduleChange(Number(e.target.value))}
-                disabled={!anyProviderEnabled}
-                className="text-xs border border-border rounded px-2 py-1.5 bg-white text-text-primary disabled:opacity-50"
-              >
-                <option value={0}>Manual only</option>
-                <option value={3}>Every 3 days</option>
-                <option value={5}>Every 5 days</option>
-                <option value={7}>Every 7 days</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Backlog queue */}
-          {anyProviderEnabled && backlogStats && (
-            <div className="border-t border-border pt-3 space-y-3">
-              <div>
-                <p className="text-sm font-medium text-text-primary mb-2">
-                  Security scan backlog
-                </p>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {backlogStats.unscanned > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-blue-100 text-blue-700 rounded">
-                      {backlogStats.unscanned} unscanned
-                    </span>
-                  )}
-                  {backlogStats.scanning > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-700 rounded">
-                      {backlogStats.scanning} scanning
-                    </span>
-                  )}
-                  {backlogStats.scanned > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-100 text-green-700 rounded">
-                      {backlogStats.scanned} scanned
-                    </span>
-                  )}
-                  {backlogStats.errorCount > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-medium bg-red-100 text-red-700 rounded">
-                      {backlogStats.errorCount} errors
-                    </span>
-                  )}
-                  <span className="px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-600 rounded">
-                    {backlogStats.total} with repo
-                  </span>
-                </div>
-
-                {backlogStats.unscanned > 0 || backlogStats.errorCount > 0 ? (
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <select
-                      value={backlogBatchSize}
-                      onChange={(e) =>
-                        setBacklogBatchSize(Number(e.target.value))
-                      }
-                      className="text-xs border border-border rounded px-2 py-1.5 bg-white text-text-primary"
-                    >
-                      <option value={5}>5</option>
-                      <option value={10}>10</option>
-                      <option value={20}>20</option>
-                      <option value={50}>50</option>
-                      <option value={100}>100</option>
-                    </select>
-                    <button
-                      onClick={async () => {
-                        setIsQueueing(true);
-                        try {
-                          const result = await runBacklog({
-                            batchSize: backlogBatchSize,
-                          });
-                          toast.success(
-                            `Queued ${result.queued} packages for security scanning`,
-                          );
-                        } catch {
-                          toast.error("Failed to queue security scans");
-                        } finally {
-                          setIsQueueing(false);
-                        }
-                      }}
-                      disabled={isQueueing}
-                      className="px-3 py-1.5 text-xs font-medium rounded bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors disabled:opacity-50"
-                    >
-                      {isQueueing
-                        ? "Queueing..."
-                        : `Scan next ${Math.min(backlogBatchSize, backlogStats.unscanned + backlogStats.errorCount)}`}
-                    </button>
-                  </div>
-                ) : (
-                  <p className="text-sm text-green-600 flex items-center gap-2">
-                    <CheckCircle size={14} />
-                    All packages with repositories have been scanned.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {!anyProviderEnabled && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
-              <p className="text-xs text-amber-700">
-                Enable at least one provider to use security scanning features.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Admin Settings Panel component
 function AdminSettingsPanel() {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -10863,7 +10588,8 @@ type FilterType =
   | "growth"
   | "broadcast"
   | "activity"
-  | "users";
+  | "users"
+  | "security";
 
 const ADMIN_TOOL_TABS = [
   "settings",
@@ -10873,6 +10599,7 @@ const ADMIN_TOOL_TABS = [
   "broadcast",
   "activity",
   "users",
+  "security",
 ] as const;
 
 type AdminToolTab = (typeof ADMIN_TOOL_TABS)[number];
@@ -10890,6 +10617,7 @@ function emptyToolTabPages(): Record<AdminToolTab, number> {
     broadcast: 1,
     activity: 1,
     users: 1,
+    security: 1,
   };
 }
 
@@ -10999,6 +10727,12 @@ function FilterTabs({
       icon: <UsersThree size={16} />,
       tooltip: "Search users and sign out, deactivate, ban, or reactivate",
     },
+    {
+      value: "security",
+      label: "Security",
+      icon: <ShieldCheck size={16} />,
+      tooltip: "Security scan providers, schedule, Slack reports, GitHub flagging, and page quarantine",
+    },
   ];
 
   const broadcasts = useQuery(api.githubIssues.listGithubBroadcasts, {
@@ -11006,6 +10740,10 @@ function FilterTabs({
   });
   const broadcastRunning =
     broadcasts?.some((broadcast) => broadcast.status === "running") ?? false;
+  const securityBacklogStats = useQuery(
+    api.packages.getSecurityScanBacklogStats,
+  );
+  const flaggedSecurityCount = securityBacklogStats?.flagged ?? 0;
 
   return (
     <div className="rounded-xl border border-border bg-bg-card p-1">
@@ -11031,6 +10769,17 @@ function FilterTabs({
                   }`}
                 >
                   sending
+                </span>
+              )}
+              {tab.value === "security" && flaggedSecurityCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                    activeFilter === tab.value
+                      ? "bg-white/20 text-white"
+                      : "bg-red-100 text-red-700"
+                  }`}
+                >
+                  {flaggedSecurityCount}
                 </span>
               )}
               {!isAdminToolTab(tab.value) && (
@@ -11910,6 +11659,18 @@ function AdminDashboard({
         );
         return;
       }
+      if (
+        window.location.hash === "#settings-security-scan" ||
+        window.location.hash === "#admin-security"
+      ) {
+        setActiveFilter("security");
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `${window.location.pathname}${window.location.search}`,
+        );
+        return;
+      }
       const match = window.location.hash.match(/^#pkg-(.+)$/);
       if (!match) return;
       const id = match[1];
@@ -12173,6 +11934,7 @@ function AdminDashboard({
     broadcast: 0,
     activity: 0,
     users: 0,
+    security: 0,
     pending: nonArchivedPackages.filter(
       (p) => !p.reviewStatus || p.reviewStatus === "pending",
     ).length,
@@ -12871,10 +12633,6 @@ function AdminDashboard({
                 <SubmitListingSettingsPanel />
               </div>
 
-              <div id="settings-security-scan" className="scroll-mt-28">
-                <SecurityScanSettingsPanel />
-              </div>
-
               <div id="settings-ai-review" className="scroll-mt-28">
                 <AdminSettingsPanel />
               </div>
@@ -13065,6 +12823,9 @@ function AdminDashboard({
           onViewActivity={viewUserActivity}
         />
       )}
+
+      {/* Security scans, schedule, Slack reporting, GitHub flagging, and quarantine */}
+      {activeFilter === "security" && <AdminSecurityTab />}
     </div>
   );
 }

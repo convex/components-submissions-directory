@@ -462,6 +462,16 @@ export const _recordCommentIssueResult = internalMutation({
       githubMirrorKind: args.status === "created" ? args.mirrorKind : undefined,
       githubIssueState: args.status === "created" ? "open" : undefined,
     });
+    // If the package is currently security-hidden and doesn't yet have an
+    // issue URL linked, attach this GitHub issue automatically.
+    if (args.status === "created" && args.issueUrl) {
+      const pkg = await ctx.db.get("packages", comment.packageId);
+      if (pkg && pkg.securityHidden && !pkg.securityHiddenIssueUrl) {
+        await ctx.db.patch("packages", pkg._id, {
+          securityHiddenIssueUrl: args.issueUrl.split("#")[0],
+        });
+      }
+    }
     return null;
   },
 });

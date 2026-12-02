@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-01 21:48 UTC. Admin Security Scan tab, Daily + custom day schedule (`1..365`), batch Slack reporting (`Off` / `Issues only` / `All completed`), GitHub issue flagging with editable draft notes and reply sync, and reversible per-component Security Hide quarantine (keeping `/components/<slug>` live with a safe notice and GitHub issue link while stripping install commands and README across UI and agent endpoints) are live on dev (`third-hedgehog-429`). Interactive mockup in `mockups/security-admin-preview.html`. `tsc -p convex`, `tsc -b`, `vite build`, `npx convex dev --once`, and `npx convex-doctor` (92/100 on diff) all pass. Needs a signed-in dev walkthrough and a prod deploy. PRD: `prds/admin-security-tab.md`.
+
 Session updates complete on 2026-10-28 00:48 UTC. Admin Activity and Users tabs are live on dev (`third-hedgehog-429`) after Broadcast: live user timeline with search and links to each submission card, user search with kick, deactivate, ban and reactivate plus keep, hide, archive or delete for their submissions, server side write gate, and `AccountStatusGuard`. Dev history imported (43 rows, rerun added none). Menus and tooltips that tables and scroll areas clipped now render in portals (`RowActionMenu`, `HoverTooltip`). Typechecks, build and convex-doctor pass. Needs a signed in walkthrough and a prod deploy. PRDs: `prds/admin-activity-and-users.md`, `prds/clipped-menus-and-tooltips.md`.
 
 Session updates complete on 2026-10-16 07:20 UTC. GitHub org rename (get-convex to convex) fixed on dev: owner alias in `parseRepoUrl`, avatar safety net, dead org links, copy, and the `orgRename` migration. No public URLs changed. Git remote now points at `convex/components-submissions-directory`. Convex MCP restarted and now targets `third-hedgehog-429` and `giant-grouse-674`. Prod deploy and migration wait on approval. PRD: `prds/convex-github-org-rename.md`.
@@ -35,6 +37,19 @@ Earlier session: 2026-09-24 01:46 UTC. Review outcome messages shipped to dev: f
 Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted everywhere GitHub ones are read: submit and edit validation, preflight, README fetch for content generation, issues list and counts, author avatar, markdown link rewriting, host icons and copy. GitHub write features (issue mirror, broadcast, reply sync) stay GitHub only. One backend file (`convex/aiReview.ts`) is blocked by a lint hook false positive; see the to do below.
 
 ## to do
+
+- [ ] Admin Security Scan tab, Slack reporting, GitHub flagging, and reversible quarantine (PRD: `prds/admin-security-tab.md`)
+  - [x] 2026-12-01 21:38 UTC Interactive mockup in `mockups/security-admin-preview.html`
+  - [x] 2026-12-01 21:39 UTC Schema updates (`securityHidden*` fields and indexes on `packages`, `securityScanBatches` table, `security_hidden_changed` activity type)
+  - [x] 2026-12-01 21:42 UTC Backend: Daily/custom schedule (`1..365` with 1-hour cron drift buffer), batch Slack reporting (`Off` / `Issues only` / `All completed`), GitHub flag draft messaging (`convex/securityAdmin.ts`, `shared/securityMessages.ts`, `convex/githubIssues.ts`), and reversible `setSecurityHidden`
+  - [x] 2026-12-01 21:44 UTC Public detail, directory/search/sitemap/llms filters, and agent HTTP endpoints (`convex/packages.ts`, `convex/http.ts`, `convex/router.ts`) for quarantined components
+  - [x] 2026-12-01 21:46 UTC Top-level Admin `Security` tab next to `Users` (`src/components/admin/AdminSecurityTab.tsx`, `src/pages/Admin.tsx`) and public hidden view (`src/pages/ComponentDetail.tsx`)
+  - [x] 2026-12-01 21:48 UTC Verification (`tsc -p convex`, `tsc -b`, `vite build`, `npx convex dev --once`, `npx convex-doctor` 92/100 on diff)
+  - [x] 2026-12-01 23:40 UTC Security scan skip rules (`securityScanSkipConvexTeam` toggle for `github.com/convex` + `securityScanSkipOwners` table/input/removable chips), Socket.dev npm package link in `shared/securityMessages.ts`, and `security-admin-preview.html` added to `.gitignore`. Verified: `npx convex dev --once`, `tsc -p convex`, `tsc -b`, `vite build`, `convex-doctor` (92/100)
+  - [x] 2026-12-02 00:20 UTC Socket.dev Free-plan batch PURL migration (`POST /v0/orgs/{org_slug}/purl` with auto org-slug lookup, `purlErrors=true`, `fixable=true`, `429 Retry-After` backoff), 1-hour pacing toggle/window/max-per-run settings (`securityScanSpreadOverHour`, `securityScanSpreadMinutes`, `securityScanMaxPerRun`), and live zero-quota `getSocketQuota` readout in `AdminSecurityTab.tsx`. Verified: `npx convex dev --once`, `tsc -p convex`, `tsc -b`, `vite build`, `convex-doctor` (92/100)
+  - [x] 2026-12-02 00:35 UTC Component directory URL link (`buildComponentDirectoryUrl`) added to `shared/securityMessages.ts` and `AdminSecurityTab.tsx`; signed-in dev walkthrough confirmed working. Verified: `tsc -p convex`, `tsc -b`
+  - [x] 2026-12-02 17:22 UTC Exclude `securityHidden` components from `searchPackagesByTerm` (`GET /api/components/search?q=...`) in `convex/packages.ts`. Verified: `tsc -p convex`, `npx convex dev --once`
+  - [ ] Prod: `npx convex deploy` and Netlify deploy
 
 - [ ] Block "Convex" in community component names (PRD: `prds/component-name-no-convex.md`)
   - [x] 2026-11-29 00:12 UTC Shared helpers in `shared/componentName.ts`. Verified: bun check of 11 sample names
@@ -123,6 +138,8 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - Add an entry chunk size budget to CI
   - Add a post deploy check that `curl -I` on a hashed asset returns `immutable`
 ## completed
+
+- [x] 2026-12-02 17:11 UTC Silence Vite `%VITE_CONVEX_SITE_URL%` undefined env warning via `optionalConvexSiteUrl` plugin. `vite.config.ts`. Verified: `npx tsc -b --pretty false`, `npm run build` (clean, CSP sha256 hashes generated over final inline scripts), and live `vite dev` HTML check (`var siteUrl = "";`, zero terminal warnings).
 
 - [x] Clipped menus and tooltips fixed (2026-10-28 00:48 UTC)
   - [x] Users tab Manage menu moved to the new portal `RowActionMenu` (flips up, Escape, arrow keys); team rows show "Protected" (2026-10-28 00:42 UTC)

@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { buildComponentUrls } from "../shared/componentUrls";
 import { repoHostLabel } from "../shared/repoUrl";
+import { DEFAULT_SECURITY_HIDDEN_MESSAGE } from "../shared/securityMessages";
 
 const http = httpRouter();
 const DIRECTORY_ORIGIN = "https://www.convex.dev";
@@ -165,6 +166,19 @@ http.route({
         status: 404,
         headers: markdownHeaders(),
       });
+    }
+
+    if (pkg.securityHidden) {
+      const title = pkg.componentName || pkg.name || "Component";
+      const notice =
+        pkg.securityHiddenMessage || DEFAULT_SECURITY_HIDDEN_MESSAGE;
+      const issueLine = pkg.securityHiddenIssueUrl
+        ? `\n\nSecurity review issue: ${pkg.securityHiddenIssueUrl}`
+        : "";
+      return new Response(
+        `# ${title}\n\n${notice}${issueLine}\n\nInstall commands and documentation are temporarily withheld until the review is resolved.`,
+        { status: 200, headers: markdownHeaders() },
+      );
     }
 
     // Build markdown document server-side

@@ -10,6 +10,10 @@ import {
   MutationCtx,
 } from "./_generated/server";
 import { getAdminIdentity, requireAdminIdentity } from "./auth";
+import {
+  isPackageSkippedFromSecurityScan,
+  loadSecurityScanSkipConfig,
+} from "./securitySkip";
 import { fetchGitLabIssueCounts, fetchGitLabIssues } from "./gitlabApi";
 import { formatSlackNotification } from "./slack";
 import {
@@ -72,7 +76,8 @@ export async function recountCategoryStats(ctx: MutationCtx) {
     if (
       pkg.visibility === "hidden" ||
       pkg.visibility === "archived" ||
-      pkg.markedForDeletion
+      pkg.markedForDeletion ||
+      pkg.securityHidden
     )
       continue;
     publicPackageById[pkg._id] = pkg;
@@ -141,7 +146,8 @@ async function listApprovedCuratedPackages(
       pkg !== null &&
       pkg.reviewStatus === "approved" &&
       (!pkg.visibility || pkg.visibility === "visible") &&
-      !pkg.markedForDeletion,
+      !pkg.markedForDeletion &&
+      !pkg.securityHidden,
   );
 }
 
@@ -208,6 +214,7 @@ export async function listApprovedOfficialPackages(
     (pkg) =>
       (!pkg.visibility || pkg.visibility === "visible") &&
       !pkg.markedForDeletion &&
+      !pkg.securityHidden &&
       isOfficialComponent(pkg),
   );
 }
@@ -235,7 +242,8 @@ async function listPublicPackagesForCategory(
     (pkg) =>
       pkg.reviewStatus === "approved" &&
       (!pkg.visibility || pkg.visibility === "visible") &&
-      !pkg.markedForDeletion,
+      !pkg.markedForDeletion &&
+      !pkg.securityHidden,
   );
 }
 
@@ -280,12 +288,39 @@ function isFinishedSecurityScanStatus(
   );
 }
 
+async function getSecuritySlackSettings(ctx: MutationCtx | QueryCtx) {
+  const [slackEnabled, slackIssuesOnly] = await Promise.all([
+    ctx.db
+      .query("adminSettings")
+      .withIndex("by_key", (q) => q.eq("key", "securityScanSlackEnabled"))
+      .first(),
+    ctx.db
+      .query("adminSettings")
+      .withIndex("by_key", (q) => q.eq("key", "securityScanSlackIssuesOnly"))
+      .first(),
+  ]);
+  return {
+    enabled: slackEnabled?.value ?? true,
+    issuesOnly: slackIssuesOnly?.value ?? false,
+  };
+}
+
 async function sendReviewCompletionSlackIfReady(
   ctx: MutationCtx,
   packageId: Id<"packages">,
 ) {
   const pkg = await ctx.db.get(packageId);
   if (!pkg || !isFinishedSecurityScanStatus(pkg.securityScanStatus)) {
+    return;
+  }
+
+  const slackSettings = await getSecuritySlackSettings(ctx);
+  if (!slackSettings.enabled) {
+    return;
+  }
+  const hasSecurityIssue =
+    pkg.securityScanStatus === "unsafe" || pkg.securityScanStatus === "warning";
+  if (slackSettings.issuesOnly && !hasSecurityIssue) {
     return;
   }
 
@@ -498,6 +533,10 @@ const publicPackageValidator = v.object({
   ),
   contentGeneratedAt: v.optional(v.number()),
   contentModelVersion: v.optional(v.number()),
+  // Reversible security quarantine (keeps URL live with safe notice)
+  securityHidden: v.optional(v.boolean()),
+  securityHiddenIssueUrl: v.optional(v.string()),
+  securityHiddenMessage: v.optional(v.string()),
 });
 
 // ============ SECURITY: Admin package fields ============
@@ -827,6 +866,40 @@ function toPublicPackage(
     contentGenerationStatus: pkg.contentGenerationStatus,
     contentGeneratedAt: pkg.contentGeneratedAt,
     contentModelVersion: pkg.contentModelVersion,
+    securityHidden: pkg.securityHidden === true ? true : undefined,
+    securityHiddenIssueUrl: pkg.securityHidden ? pkg.securityHiddenIssueUrl : undefined,
+    securityHiddenMessage: pkg.securityHidden ? pkg.securityHiddenMessage : undefined,
+  };
+}
+
+// Stripped safe shell returned by getComponentBySlug when a component is
+// temporarily hidden for security review. Preserves the URL without exposing
+// install commands, README, SKILL.md, or external links.
+function toSecurityHiddenPublicPackage(
+  pkg: Doc<"packages">,
+): Infer<typeof publicPackageValidator> {
+  return {
+    _id: pkg._id,
+    _creationTime: pkg._creationTime,
+    name: pkg.name || "",
+    componentName: pkg.componentName,
+    slug: pkg.slug,
+    description: "",
+    installCommand: "",
+    version: "",
+    license: "",
+    unpackedSize: 0,
+    totalFiles: 0,
+    lastPublish: "",
+    weeklyDownloads: 0,
+    collaborators: [],
+    npmUrl: "",
+    submittedAt: pkg.submittedAt ?? pkg._creationTime ?? 0,
+    reviewStatus: pkg.reviewStatus,
+    visibility: pkg.visibility,
+    securityHidden: true,
+    securityHiddenIssueUrl: pkg.securityHiddenIssueUrl,
+    securityHiddenMessage: pkg.securityHiddenMessage,
   };
 }
 
@@ -1413,9 +1486,16 @@ async function scheduleSubmissionFollowups(
   }
 
   if (prereqs.settings.autoSecurityScan && args.repositoryUrl) {
-    await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
-      packageId,
-    });
+    const skipConfig = await loadSecurityScanSkipConfig(ctx);
+    const shouldSkip = isPackageSkippedFromSecurityScan(
+      { repositoryUrl: args.repositoryUrl, name: args.packageName },
+      skipConfig,
+    );
+    if (!shouldSkip) {
+      await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
+        packageId,
+      });
+    }
   }
 }
 
@@ -3437,6 +3517,7 @@ export const _saveSecurityScanResultAndRun = internalMutation({
     socketScanStatus: v.optional(v.string()),
     snykScanStatus: v.optional(v.string()),
     devinScanStatus: v.optional(v.string()),
+    batchId: v.optional(v.id("securityScanBatches")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -3462,6 +3543,85 @@ export const _saveSecurityScanResultAndRun = internalMutation({
       error: args.error,
       triggeredBy: args.triggeredBy,
     });
+
+    if (args.batchId) {
+      const batch = await ctx.db.get("securityScanBatches", args.batchId);
+      if (batch && batch.status === "running") {
+        const pkg = await ctx.db.get("packages", args.packageId);
+        const completed = batch.completed + 1;
+        const safe = batch.safe + (args.status === "safe" ? 1 : 0);
+        const warning = batch.warning + (args.status === "warning" ? 1 : 0);
+        const unsafe = batch.unsafe + (args.status === "unsafe" ? 1 : 0);
+        const errors = batch.errors + (args.status === "error" ? 1 : 0);
+        const isFlagged = args.status === "unsafe" || args.status === "warning";
+        const flaggedPackages =
+          isFlagged && pkg
+            ? [
+                ...batch.flaggedPackages.slice(0, 49),
+                {
+                  packageId: pkg._id,
+                  name: pkg.componentName ?? pkg.name,
+                  slug: pkg.slug,
+                  status: args.status,
+                  summary: compactSlackSummary(args.summary),
+                },
+              ]
+            : batch.flaggedPackages;
+
+        const isDone = completed >= batch.total;
+        let slackNotified = batch.slackNotified ?? false;
+
+        if (isDone && !slackNotified) {
+          const slackSettings = await getSecuritySlackSettings(ctx);
+          const issueCount = unsafe + warning;
+          const shouldNotify =
+            slackSettings.enabled &&
+            (!slackSettings.issuesOnly || issueCount > 0);
+          if (shouldNotify) {
+            const label =
+              batch.source === "scheduled"
+                ? "Scheduled security scan completed"
+                : "Security scan batch completed";
+            let text =
+              issueCount > 0
+                ? `${label}: scanned ${completed} component${completed === 1 ? "" : "s"} and found ${issueCount} with security issues (${unsafe} unsafe, ${warning} warning, ${safe} safe${errors > 0 ? `, ${errors} errors` : ""}).`
+                : `${label}: scanned ${completed} component${completed === 1 ? "" : "s"}. No security issues found (${safe} safe${errors > 0 ? `, ${errors} errors` : ""}).`;
+
+            if (flaggedPackages.length > 0) {
+              const lines = flaggedPackages.slice(0, 10).map((f) => {
+                const url = f.slug
+                  ? `https://www.convex.dev/components/${f.slug}`
+                  : "";
+                return `- ${f.name} (${f.status}): ${f.summary ?? "Review findings"}${url ? ` — ${url}` : ""}`;
+              });
+              text += `\n${lines.join("\n")}`;
+              if (flaggedPackages.length > 10) {
+                text += `\n...and ${flaggedPackages.length - 10} more in Admin > Security.`;
+              }
+            }
+            await ctx.scheduler.runAfter(0, internal.slack.sendMessage, { text });
+            slackNotified = true;
+          }
+        }
+
+        await ctx.db.patch("securityScanBatches", args.batchId, {
+          completed,
+          safe,
+          warning,
+          unsafe,
+          errors,
+          flaggedPackages,
+          ...(isDone
+            ? {
+                status: "completed" as const,
+                completedAt: Date.now(),
+                slackNotified,
+              }
+            : {}),
+        });
+      }
+      return null;
+    }
 
     await sendReviewCompletionSlackIfReady(ctx, args.packageId);
     return null;
@@ -3590,7 +3750,7 @@ function formatLatestSecurityScan(
   };
 }
 
-// Admin query: security scan backlog stats for the settings panel
+// Admin query: security scan backlog stats for the security tab
 export const getSecurityScanBacklogStats = query({
   args: {},
   returns: v.object({
@@ -3598,31 +3758,104 @@ export const getSecurityScanBacklogStats = query({
     unscanned: v.number(),
     scanning: v.number(),
     scanned: v.number(),
+    safe: v.number(),
+    flagged: v.number(),
+    hidden: v.number(),
     errorCount: v.number(),
+    skipped: v.number(),
   }),
   handler: async (ctx) => {
     await requireAdminIdentity(ctx);
-    const packages = await ctx.db.query("packages").take(10000);
+    const [packages, skipConfig] = await Promise.all([
+      ctx.db.query("packages").take(10000),
+      loadSecurityScanSkipConfig(ctx),
+    ]);
     const withRepo = packages.filter((pkg) => !!pkg.repositoryUrl);
     let unscanned = 0;
     let scanning = 0;
     let scanned = 0;
+    let safe = 0;
+    let flagged = 0;
+    let hidden = 0;
     let errorCount = 0;
+    let skipped = 0;
+    for (const pkg of packages) {
+      if (pkg.securityHidden) hidden++;
+    }
     for (const pkg of withRepo) {
+      const isSkipped = isPackageSkippedFromSecurityScan(pkg, skipConfig);
+      if (isSkipped) {
+        skipped++;
+      }
       const status = pkg.securityScanStatus;
       if (!status || status === "not_scanned") {
-        unscanned++;
+        if (!isSkipped) {
+          unscanned++;
+        }
       } else if (status === "scanning") {
         scanning++;
       } else if (status === "error") {
         errorCount++;
       } else {
         scanned++;
+        if (status === "safe") {
+          safe++;
+        } else if (status === "unsafe" || status === "warning") {
+          flagged++;
+        }
       }
     }
-    return { total: withRepo.length, unscanned, scanning, scanned, errorCount };
+    return {
+      total: withRepo.length,
+      unscanned,
+      scanning,
+      scanned,
+      safe,
+      flagged,
+      hidden,
+      errorCount,
+      skipped,
+    };
   },
 });
+
+const SOCKET_BATCH_CHUNK_SIZE = 25;
+
+// Split a batch of packages into gentle Socket.dev chunks and schedule them
+// evenly across the configured pacing window (e.g., 60 minutes).
+async function scheduleSecurityScanChunks(
+  ctx: MutationCtx,
+  packageIds: Array<Id<"packages">>,
+  batchId: Id<"securityScanBatches">,
+  pacing: { spreadOverHour: boolean; spreadMinutes: number },
+) {
+  const chunks: Array<Array<Id<"packages">>> = [];
+  for (let i = 0; i < packageIds.length; i += SOCKET_BATCH_CHUNK_SIZE) {
+    chunks.push(packageIds.slice(i, i + SOCKET_BATCH_CHUNK_SIZE));
+  }
+  const windowMs = Math.max(5, Math.min(180, pacing.spreadMinutes)) * 60 * 1000;
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    await Promise.all(
+      chunk.map((packageId) =>
+        ctx.db.patch(packageId, { securityScanStatus: "scanning" as const }),
+      ),
+    );
+    const delayMs =
+      pacing.spreadOverHour && chunks.length > 1
+        ? Math.round((i / chunks.length) * windowMs)
+        : i * 2000;
+    await ctx.scheduler.runAfter(
+      delayMs,
+      internal.securityScan._runSocketBatchScan,
+      {
+        packageIds: chunk,
+        batchId,
+      },
+    );
+  }
+}
 
 // Admin mutation: queue a batch of unscanned packages for security scanning
 export const runSecurityScanBacklog = mutation({
@@ -3630,22 +3863,48 @@ export const runSecurityScanBacklog = mutation({
   returns: v.object({ queued: v.number() }),
   handler: async (ctx, args) => {
     await requireAdminIdentity(ctx);
-    const limit = args.batchSize ?? 20;
-    const packages = await ctx.db.query("packages").take(10000);
+    const [packages, skipConfig, settings] = await Promise.all([
+      ctx.db.query("packages").take(10000),
+      loadSecurityScanSkipConfig(ctx),
+      getAdminSettingsHelper(ctx),
+    ]);
+    const limit = Math.max(
+      1,
+      Math.min(500, args.batchSize ?? settings.securityScanMaxPerRun),
+    );
     const eligible = packages.filter(
       (pkg) =>
         !!pkg.repositoryUrl &&
+        !isPackageSkippedFromSecurityScan(pkg, skipConfig) &&
         (!pkg.securityScanStatus ||
           pkg.securityScanStatus === "not_scanned" ||
           pkg.securityScanStatus === "error"),
     );
     const batch = eligible.slice(0, limit);
-    for (const pkg of batch) {
-      await ctx.db.patch(pkg._id, { securityScanStatus: "scanning" as const });
-      await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
-        packageId: pkg._id,
-      });
+    if (batch.length === 0) {
+      return { queued: 0 };
     }
+    const batchId = await ctx.db.insert("securityScanBatches", {
+      source: "manual_backlog",
+      status: "running",
+      total: batch.length,
+      completed: 0,
+      safe: 0,
+      warning: 0,
+      unsafe: 0,
+      errors: 0,
+      flaggedPackages: [],
+      startedAt: Date.now(),
+    });
+    await scheduleSecurityScanChunks(
+      ctx,
+      batch.map((pkg) => pkg._id),
+      batchId,
+      {
+        spreadOverHour: settings.securityScanSpreadOverHour,
+        spreadMinutes: settings.securityScanSpreadMinutes,
+      },
+    );
     return { queued: batch.length };
   },
 });
@@ -3663,24 +3922,49 @@ export const scheduledSecurityScanCheck = internalMutation({
       settings.enableSocketScan || settings.enableSnykScan;
     if (!anyProviderEnabled) return null;
 
-    const cutoff = Date.now() - scheduleDays * 24 * 60 * 60 * 1000;
+    // 1-hour drift buffer so a Daily (1 day) schedule never skips a day
+    const cutoff =
+      Date.now() - Math.max(1, scheduleDays * 24 - 1) * 60 * 60 * 1000;
 
-    // Find packages that need scanning (have repo URL, stale or never scanned)
-    const allPackages = await ctx.db.query("packages").take(10000);
+    // Find packages that need scanning (have repo URL, not skipped, stale or never scanned)
+    const [allPackages, skipConfig] = await Promise.all([
+      ctx.db.query("packages").take(10000),
+      loadSecurityScanSkipConfig(ctx),
+    ]);
     const eligible = allPackages.filter(
       (pkg) =>
         !!pkg.repositoryUrl &&
+        !isPackageSkippedFromSecurityScan(pkg, skipConfig) &&
         pkg.securityScanStatus !== "scanning" &&
         (!pkg.securityScanUpdatedAt || pkg.securityScanUpdatedAt < cutoff),
     );
 
-    // Queue up to 20 scans per run to avoid overwhelming providers
-    const batch = eligible.slice(0, 20);
-    for (const pkg of batch) {
-      await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
-        packageId: pkg._id,
-      });
-    }
+    // Cap per scheduled run (default 250) and spread chunks gently across window
+    const maxPerRun = Math.max(10, Math.min(500, settings.securityScanMaxPerRun));
+    const batch = eligible.slice(0, maxPerRun);
+    if (batch.length === 0) return null;
+
+    const batchId = await ctx.db.insert("securityScanBatches", {
+      source: "scheduled",
+      status: "running",
+      total: batch.length,
+      completed: 0,
+      safe: 0,
+      warning: 0,
+      unsafe: 0,
+      errors: 0,
+      flaggedPackages: [],
+      startedAt: Date.now(),
+    });
+    await scheduleSecurityScanChunks(
+      ctx,
+      batch.map((pkg) => pkg._id),
+      batchId,
+      {
+        spreadOverHour: settings.securityScanSpreadOverHour,
+        spreadMinutes: settings.securityScanSpreadMinutes,
+      },
+    );
     return null;
   },
 });
@@ -3746,6 +4030,30 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettingsNumeric")
     .withIndex("by_key", (q) => q.eq("key", "securityScanScheduleDays"))
     .first();
+  const securityScanSlackEnabled = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanSlackEnabled"))
+    .first();
+  const securityScanSlackIssuesOnly = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanSlackIssuesOnly"))
+    .first();
+  const securityScanSkipConvexTeam = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanSkipConvexTeam"))
+    .first();
+  const securityScanSpreadOverHour = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanSpreadOverHour"))
+    .first();
+  const securityScanSpreadMinutes = await ctx.db
+    .query("adminSettingsNumeric")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanSpreadMinutes"))
+    .first();
+  const securityScanMaxPerRun = await ctx.db
+    .query("adminSettingsNumeric")
+    .withIndex("by_key", (q) => q.eq("key", "securityScanMaxPerRun"))
+    .first();
   // Downloads display toggles for public pages (Directory, ComponentDetail)
   const showWeeklyDownloads = await ctx.db
     .query("adminSettings")
@@ -3801,6 +4109,12 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     enableDevinScan: false,
     autoSecurityScan: autoSecurityScan?.value || false,
     securityScanScheduleDays: securityScanScheduleDays?.value ?? 0,
+    securityScanSlackEnabled: securityScanSlackEnabled?.value ?? true,
+    securityScanSlackIssuesOnly: securityScanSlackIssuesOnly?.value ?? false,
+    securityScanSkipConvexTeam: securityScanSkipConvexTeam?.value ?? false,
+    securityScanSpreadOverHour: securityScanSpreadOverHour?.value ?? true,
+    securityScanSpreadMinutes: securityScanSpreadMinutes?.value ?? 60,
+    securityScanMaxPerRun: securityScanMaxPerRun?.value ?? 250,
     // Defaults: weekly on (current behavior), all-time off until enabled
     showWeeklyDownloads: showWeeklyDownloads?.value ?? true,
     showAllTimeDownloads: showAllTimeDownloads?.value ?? false,
@@ -3832,6 +4146,12 @@ const adminSettingsReturnValidator = v.object({
   enableDevinScan: v.boolean(),
   autoSecurityScan: v.boolean(),
   securityScanScheduleDays: v.number(),
+  securityScanSlackEnabled: v.boolean(),
+  securityScanSlackIssuesOnly: v.boolean(),
+  securityScanSkipConvexTeam: v.boolean(),
+  securityScanSpreadOverHour: v.boolean(),
+  securityScanSpreadMinutes: v.number(),
+  securityScanMaxPerRun: v.number(),
   showWeeklyDownloads: v.boolean(),
   showAllTimeDownloads: v.boolean(),
   showListViewThumbnails: v.boolean(),
@@ -3940,6 +4260,10 @@ export const updateAdminSetting = mutation({
       v.literal("enableSnykScan"),
       v.literal("enableDevinScan"),
       v.literal("autoSecurityScan"),
+      v.literal("securityScanSlackEnabled"),
+      v.literal("securityScanSlackIssuesOnly"),
+      v.literal("securityScanSkipConvexTeam"),
+      v.literal("securityScanSpreadOverHour"),
       v.literal("showWeeklyDownloads"),
       v.literal("showAllTimeDownloads"),
       v.literal("showListViewThumbnails"),
@@ -4006,12 +4330,46 @@ export const updateAdminSettingNumeric = mutation({
     key: v.union(
       v.literal("defaultRewardAmount"),
       v.literal("securityScanScheduleDays"),
+      v.literal("securityScanSpreadMinutes"),
+      v.literal("securityScanMaxPerRun"),
     ),
     value: v.number(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdminIdentity(ctx);
+
+    if (args.key === "securityScanScheduleDays") {
+      if (
+        !Number.isInteger(args.value) ||
+        args.value < 0 ||
+        args.value > 365
+      ) {
+        throw new ConvexError(
+          "Scan schedule must be 0 (Manual) or a whole number of days between 1 and 365",
+        );
+      }
+    } else if (args.key === "securityScanSpreadMinutes") {
+      if (
+        !Number.isInteger(args.value) ||
+        args.value < 5 ||
+        args.value > 180
+      ) {
+        throw new ConvexError(
+          "Pacing window must be a whole number of minutes between 5 and 180",
+        );
+      }
+    } else if (args.key === "securityScanMaxPerRun") {
+      if (
+        !Number.isInteger(args.value) ||
+        args.value < 10 ||
+        args.value > 500
+      ) {
+        throw new ConvexError(
+          "Max components per scheduled run must be a whole number between 10 and 500",
+        );
+      }
+    }
 
     // Find existing setting
     const existing = await ctx.db
@@ -5195,7 +5553,8 @@ export const listApprovedComponents = query({
       packages = packages.filter(
         (pkg) =>
           (!pkg.visibility || pkg.visibility === "visible") &&
-          !pkg.markedForDeletion,
+          !pkg.markedForDeletion &&
+          !pkg.securityHidden,
       );
     }
 
@@ -5256,6 +5615,10 @@ export const getComponentBySlug = query({
       !(await canPreviewUnapprovedPackage(ctx, pkg))
     ) {
       return null;
+    }
+
+    if (pkg.securityHidden) {
+      return toSecurityHiddenPublicPackage(pkg);
     }
 
     return toPublicPackage(pkg);
@@ -5346,7 +5709,8 @@ export const getRelatedComponents = query({
       (c) =>
         c._id !== pkg._id &&
         (!c.visibility || c.visibility === "visible") &&
-        !c.markedForDeletion,
+        !c.markedForDeletion &&
+        !c.securityHidden,
     );
     if (candidates.length === 0) return [];
 
@@ -6501,8 +6865,15 @@ export const updateMySubmission = mutation({
         repoForScan &&
         pkg.securityScanStatus !== "scanning"
       ) {
-        updates.securityScanStatus = "scanning";
-        scanQueued = true;
+        const skipConfig = await loadSecurityScanSkipConfig(ctx);
+        const shouldSkip = isPackageSkippedFromSecurityScan(
+          { repositoryUrl: repoForScan, name: pkg.name },
+          skipConfig,
+        );
+        if (!shouldSkip) {
+          updates.securityScanStatus = "scanning";
+          scanQueued = true;
+        }
       }
     }
 
@@ -7049,7 +7420,8 @@ export const getFeaturedComponents = query({
       (pkg) =>
         pkg.featured &&
         (!pkg.visibility || pkg.visibility === "visible") &&
-        !pkg.markedForDeletion,
+        !pkg.markedForDeletion &&
+        !pkg.securityHidden,
     );
 
     // Sort by admin-managed featuredSortOrder (nulls last), then newest first
@@ -7548,7 +7920,10 @@ export const _listApprovedPackages = internalQuery({
       )
       .take(5000);
     return packages.filter(
-      (pkg) => !pkg.visibility || pkg.visibility === "visible",
+      (pkg) =>
+        (!pkg.visibility || pkg.visibility === "visible") &&
+        !pkg.markedForDeletion &&
+        !pkg.securityHidden,
     );
   },
 });
@@ -7656,7 +8031,7 @@ async function searchPackagesByTerm(ctx: QueryCtx, searchTerm: string) {
   const seen = new Set<string>();
   const results: any[] = [];
   for (const pkg of [...nameHits, ...compNameHits, ...descHits]) {
-    if (seen.has(pkg._id) || pkg.markedForDeletion) continue;
+    if (seen.has(pkg._id) || pkg.markedForDeletion || pkg.securityHidden) continue;
     seen.add(pkg._id);
     results.push(pkg);
   }
@@ -7743,7 +8118,7 @@ export const searchDirectoryComponents = query({
       ...shortDescHits,
       ...descHits,
     ]) {
-      if (seen.has(pkg._id) || pkg.markedForDeletion) continue;
+      if (seen.has(pkg._id) || pkg.markedForDeletion || pkg.securityHidden) continue;
       seen.add(pkg._id);
       packages.push(pkg);
     }
@@ -7788,7 +8163,8 @@ export const _searchApprovedPackages = internalQuery({
       packages = packages.filter(
         (pkg) =>
           (!pkg.visibility || pkg.visibility === "visible") &&
-          !pkg.markedForDeletion,
+          !pkg.markedForDeletion &&
+          !pkg.securityHidden,
       );
     }
 

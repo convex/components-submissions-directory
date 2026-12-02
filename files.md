@@ -24,7 +24,7 @@ TypeScript configuration files for different parts of the project. `tsconfig.app
 
 ### `vite.config.ts`
 
-Vite build configuration. Sets up React plugin, path aliases, base path `/components/` and output directory `dist/components`. The `netlifyRootFiles` plugin copies `netlify/_headers` and `netlify/_redirects` into the folder above `outDir` after the build (`dist/` by default, or the parent of a custom `--outDir`), since Netlify reads them from the publish root. `build.rollupOptions.treeshake.moduleSideEffects` marks every `convex` module as side effect free, matching convex's own `"sideEffects": false`, so building the same code twice gives the same chunk names. The `contentSecurityPolicy` plugin adds a `Content-Security-Policy` `<meta>` tag to the top of the built `index.html` (`script-src 'self'`, a sha256 hash for each inline script computed after the `%VITE_*%` values are filled in, and `https://ap.convex.dev` for PostHog; `worker-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`). It is a meta tag because every HTML route goes through the `og-meta` edge function, where `netlify/_headers` rules don't apply. Build only, so the dev server is unaffected. The `componentPagePreload` plugin (build only, listed before `contentSecurityPolicy` so its script is hashed) adds an inline script just before the entry `<script>` in the built `index.html`. On component page paths only (`/components/<slug>` or `/components/<scope>/<name>`, using the same exclusions as `NON_SLUG_ROUTES` in `src/main.tsx`, `RESERVED_ROUTES` in `src/lib/slugs.ts` and `isAppPath` in `src/lib/router.ts`) it adds `<link rel="modulepreload">` tags for the `ComponentDetail` chunk and the chunks it imports statically, so a direct visit downloads them alongside the entry. The README renderer and Shiki chunks are dynamic imports and are not included. The build fails if the chunk or the entry script tag can't be found.
+Vite build configuration. Sets up React plugin, path aliases, base path `/components/` and output directory `dist/components`. The `optionalConvexSiteUrl` plugin clears `%VITE_CONVEX_SITE_URL%` in `index.html` during `order: "pre"` when `VITE_CONVEX_SITE_URL` is unset so dev and build do not log an undefined env warning while preserving the `.convex.site` fallback. The `netlifyRootFiles` plugin copies `netlify/_headers` and `netlify/_redirects` into the folder above `outDir` after the build (`dist/` by default, or the parent of a custom `--outDir`), since Netlify reads them from the publish root. `build.rollupOptions.treeshake.moduleSideEffects` marks every `convex` module as side effect free, matching convex's own `"sideEffects": false`, so building the same code twice gives the same chunk names. The `contentSecurityPolicy` plugin adds a `Content-Security-Policy` `<meta>` tag to the top of the built `index.html` (`script-src 'self'`, a sha256 hash for each inline script computed after the `%VITE_*%` values are filled in, and `https://ap.convex.dev` for PostHog; `worker-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`). It is a meta tag because every HTML route goes through the `og-meta` edge function, where `netlify/_headers` rules don't apply. Build only, so the dev server is unaffected. The `componentPagePreload` plugin (build only, listed before `contentSecurityPolicy` so its script is hashed) adds an inline script just before the entry `<script>` in the built `index.html`. On component page paths only (`/components/<slug>` or `/components/<scope>/<name>`, using the same exclusions as `NON_SLUG_ROUTES` in `src/main.tsx`, `RESERVED_ROUTES` in `src/lib/slugs.ts` and `isAppPath` in `src/lib/router.ts`) it adds `<link rel="modulepreload">` tags for the `ComponentDetail` chunk and the chunks it imports statically, so a direct visit downloads them alongside the entry. The README renderer and Shiki chunks are dynamic imports and are not included. The build fails if the chunk or the entry script tag can't be found.
 
 ### `tailwind.config.js`
 
@@ -200,7 +200,15 @@ The default AI review prompt wording now uses the same v6 repo-based review mode
 
 ### `convex/securityScan.ts`
 
-Security scan backend (Node.js action file). Contains provider adapters for Socket.dev (supply chain scoring via PURL endpoint) and Snyk (vulnerability testing). The `_runSecurityScan` internal action orchestrates all enabled providers in parallel with `Promise.allSettled`, normalizes findings into a common severity model, and saves results via `_saveSecurityScanResultAndRun`. The public `runSecurityScan` action is the admin-only entry point that queues scans in the background. It calls `requireAdminIdentity`, which throws a `ConvexError` (so the message survives production redaction) for signed-out users and for anyone without an @convex.dev email, since every scan spends Socket.dev and Snyk quota and posts to Slack. Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows. Devin AI adapter code is retained but disabled (never queued by the orchestrator). The orchestrator is split into small helpers — `buildProviderTasks(pkg, settings)`, `runProviderTasks(tasks)`, `buildProviderResultsForStorage(providerResults)`, `saveScanError(ctx, ...)`, and `executeScanAndSaveResult(ctx, ...)` — so all three error paths (no repo URL, no providers enabled, catch-all failure) share the same stored error payload shape.
+Security scan backend (Node.js action file). Contains provider adapters for Socket.dev (supply chain scoring via org-scoped batch `POST /v0/orgs/{org_slug}/purl` with `purlErrors=true`, `fixable=true`, and `429 Retry-After` backoff) and Snyk (vulnerability testing). Provides `_runSecurityScan` (single package), `_runSocketBatchScan` (batched chunks of 25 PURLs in one Socket request for scheduled/backlog pacing), `runSecurityScan` (admin-only manual trigger), and `getSocketQuota` (admin-only zero-quota check via `GET /v0/quota`). Results are stored both as denormalized snapshot fields on the package and as historical `securityScanRuns` rows.
+
+### `convex/securityAdmin.ts`
+
+Admin Security tab queries and mutations. Provides `listPackagesForSecurityTab` (filterable by `flagged`, `hidden`, `error`, `unscanned`, `safe`, `all` plus search, hydrated with latest GitHub issue URL/state and skip status), `getRecentSecurityScanBatches` (last 10 scheduled or manual backlog scan batches), `setSecurityHidden` (reversible quarantine toggle that preserves `visibility`, `featured`, `reviewStatus`, and `slug`, logs `security_hidden_changed` to `userActivity`, and refreshes category counts), `sendSecurityFlagMessage` (posts an editable draft note to the package thread with `alsoCreateGithubIssue: true` so it mirrors to GitHub, notifies Slack, receives author replies via `githubReplySync`, and optionally enables `securityHidden` in the same action), and `listSecurityScanSkipOwners` / `addSecurityScanSkipOwner` / `removeSecurityScanSkipOwner`.
+
+### `convex/securitySkip.ts`
+
+Pure helpers for normalizing GitHub owner names/URLs and evaluating whether a package should be skipped by automated, backlog, or on-submit security scans based on `securityScanSkipConvexTeam` and `securityScanSkipOwners`.
 
 ### `convex/aiProviderFallback.ts`
 
@@ -629,6 +637,10 @@ Single provider aware repository URL parser used by both the browser and the Con
 
 Component name rule shared by the forms and the Convex backend. `nameContainsConvex` flags "Convex" anywhere in a name (case insensitive), `suggestNameWithoutConvex` returns a cleaned name ("Convex Rate Limiter" to "Rate Limiter"), and `convexNameError` builds the human message used by the UI and the `ConvexError` thrown by `submitPackage` and `updateMySubmission`. As of Nov 28th, 2026, only `@convex.dev` admins may keep "Convex" in a name; callers decide who is exempt.
 
+### `shared/securityMessages.ts`
+
+Shared security quarantine copy, `buildSocketNpmUrl`, `buildComponentDirectoryUrl`, and GitHub flag draft builder (`buildSecurityFlagDraft`) used by `convex/packages.ts`, `convex/http.ts`, `convex/router.ts`, `src/pages/ComponentDetail.tsx`, and `src/components/admin/AdminSecurityTab.tsx`.
+
 ### `convex/orgRename.ts`
 
 One-off internal migration `migrateConvexOrgRename({ dryRun })` for the GitHub org rename. Rewrites `repositoryUrl` (`github.com/convex/` to `github.com/convex/`), `authorUsername` and `authorAvatar` on packages, and the official category description. Slugs and public URLs are untouched. Running it again changes nothing. Run with `npx convex run orgRename:migrateConvexOrgRename '{"dryRun":true}'` (add `--prod` for production).
@@ -715,6 +727,14 @@ Admin Activity tab. Stats strip, debounced search, time range (24h, 7d, 30d, all
 ### `src/components/admin/AdminUsersTab.tsx`
 
 Admin Users tab. Search, status filter, deactivated and banned count pills, rows with avatar, copyable email, status, submission counts, first and last seen, and a Manage menu built on `RowActionMenu` (view activity, kick, deactivate or reactivate, then ban behind a divider). Team accounts show a "Protected" label instead. Expanding a row loads `getUserDetail`. `UserActionModal` takes a reason, submission handling (keep, hide, archive, delete with typed email confirmation), and reports results through sonner toasts.
+
+### `src/components/admin/AdminSecurityTab.tsx`
+
+Top-level Admin Security tab rendered next to Users. Displays security KPI summary cards, Socket.dev/Snyk provider toggles, Daily and custom-day (`1..365`) schedule selector, Slack reporting toggle and mode selector (`Issues only` vs `All completed scans`) with live Slack message preview, manual backlog scan runner, recent batch status banner, and a filterable Components Security table with per-row GitHub draft notification modal, reversible Security Hide toggle + notice editor, clean re-scan unhide prompt, and Re-scan action.
+
+### `mockups/security-admin-preview.html`
+
+Standalone interactive HTML mockup previewing the Admin Security tab (custom day schedule, Slack mode toggle and live preview, GitHub draft modal, reversible Hide/Restore toggle) and the public quarantined component page.
 
 ### `src/components/admin/RowActionMenu.tsx`
 

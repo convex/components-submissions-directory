@@ -87,6 +87,7 @@ const TYPE_LABEL: Record<ActivityType, string> = {
   readme_refresh_requested: "README refresh",
   media_updated: "Media changed",
   visibility_changed: "Visibility",
+  security_hidden_changed: "Security review",
   deletion_requested: "Deletion requested",
   deletion_cancelled: "Deletion cancelled",
   rereview_requested: "Re-review requested",

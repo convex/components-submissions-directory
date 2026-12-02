@@ -163,6 +163,27 @@ function componentPagePreload(): Plugin {
   };
 }
 
+// VITE_CONVEX_SITE_URL is optional: index.html derives the .convex.site URL
+// from VITE_CONVEX_URL when it isn't set. Clear the placeholder before Vite's
+// HTML env pass so dev and build don't log an undefined-variable warning.
+function optionalConvexSiteUrl(): Plugin {
+  let hasSiteUrl = false;
+  return {
+    name: "optional-convex-site-url",
+    configResolved(config) {
+      hasSiteUrl = Boolean(config.env.VITE_CONVEX_SITE_URL);
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        return hasSiteUrl
+          ? html
+          : html.replaceAll("%VITE_CONVEX_SITE_URL%", "");
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // All URLs under /components/ (HTML, assets, routing)
   base: "/components/",
@@ -181,6 +202,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    optionalConvexSiteUrl(),
     netlifyRootFiles(),
     componentPagePreload(),
     contentSecurityPolicy(),

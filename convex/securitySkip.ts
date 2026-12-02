@@ -1,0 +1,77 @@
+import { QueryCtx } from "./_generated/server";
+import { canonicalGithubOwner, parseRepoUrl } from "../shared/repoUrl";
+import { isOfficialComponent } from "../shared/officialComponents";
+
+const GITHUB_OWNER_RE = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
+
+// Normalize a GitHub username, @handle, or github.com URL into a lowercase owner slug.
+export function normalizeGithubOwnerInput(raw: string): string | null {
+  let value = raw.trim();
+  if (!value) return null;
+
+  // Strip full GitHub URL prefixes if an admin pastes a profile or repo link
+  value = value.replace(/^https?:\/\/(?:www\.)?github\.com\//i, "");
+  value = value.replace(/^(?:www\.)?github\.com\//i, "");
+  value = value.replace(/^@+/, "");
+  value = value.split("/")[0]?.trim() ?? "";
+
+  const normalized = canonicalGithubOwner(value.toLowerCase());
+  if (!GITHUB_OWNER_RE.test(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+// Extract the canonical lowercase GitHub owner from a package's repositoryUrl.
+export function getPackageGithubOwner(
+  repositoryUrl?: string | null,
+): string | null {
+  if (!repositoryUrl) return null;
+  const parsed = parseRepoUrl(repositoryUrl);
+  if (!parsed || parsed.provider !== "github") return null;
+  return parsed.owner.toLowerCase();
+}
+
+export type SecurityScanSkipConfig = {
+  skipConvexTeam: boolean;
+  skipOwners: Set<string>;
+};
+
+// Load the Convex-team skip toggle and custom GitHub owner skip list.
+export async function loadSecurityScanSkipConfig(
+  ctx: QueryCtx,
+): Promise<SecurityScanSkipConfig> {
+  const [skipConvexSetting, ownerRows] = await Promise.all([
+    ctx.db
+      .query("adminSettings")
+      .withIndex("by_key", (q) => q.eq("key", "securityScanSkipConvexTeam"))
+      .first(),
+    ctx.db.query("securityScanSkipOwners").take(500),
+  ]);
+
+  const skipOwners = new Set<string>();
+  for (const row of ownerRows) {
+    const normalized = normalizeGithubOwnerInput(row.owner);
+    if (normalized) skipOwners.add(normalized);
+  }
+
+  return {
+    skipConvexTeam: skipConvexSetting?.value ?? false,
+    skipOwners,
+  };
+}
+
+// Check whether automated/backlog security scans should skip a given package.
+export function isPackageSkippedFromSecurityScan(
+  pkg: { repositoryUrl?: string | null; name?: string | null },
+  config: SecurityScanSkipConfig,
+): boolean {
+  if (config.skipConvexTeam && isOfficialComponent(pkg)) {
+    return true;
+  }
+  const owner = getPackageGithubOwner(pkg.repositoryUrl);
+  if (owner && config.skipOwners.has(owner)) {
+    return true;
+  }
+  return false;
+}

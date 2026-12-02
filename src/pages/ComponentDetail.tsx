@@ -24,6 +24,7 @@ import { preloadMarkdown } from "../lib/markdownChunk";
 import { useDirectoryCategories } from "../lib/categories";
 import { useComponentBySlug } from "../lib/convexHttp";
 import { buildComponentClientUrls } from "../../shared/componentUrls";
+import { DEFAULT_SECURITY_HIDDEN_MESSAGE } from "../../shared/securityMessages";
 import {
   setComponentSeoTags,
   setRobotsTag,
@@ -854,7 +855,9 @@ export default function ComponentDetail({ slug }: ComponentDetailProps) {
   }, []);
   const relatedComponents = useQuery(
     api.packages.getRelatedComponents,
-    component ? { packageId: component._id } : "skip"
+    component && !component.securityHidden
+      ? { packageId: component._id }
+      : "skip"
   );
   // Downloads display mode from admin settings; default matches current
   // behavior (weekly only) while the query loads.
@@ -1231,6 +1234,47 @@ export default function ComponentDetail({ slug }: ComponentDetailProps) {
               className="text-sm font-medium underline text-text-primary hover:text-text-secondary">
               Back to Components
             </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Temporarily hidden for security review (preserves URL with safe notice)
+  if (component.securityHidden) {
+    const notice =
+      component.securityHiddenMessage || DEFAULT_SECURITY_HIDDEN_MESSAGE;
+    const displayName = component.componentName || component.name;
+    return (
+      <div className="min-h-screen bg-bg-primary">
+        <Header />
+        <div className="max-w-2xl mx-auto px-4 py-20">
+          <div className="bg-white rounded-xl border border-border p-8 text-center shadow-sm space-y-4">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-bg-primary text-text-secondary border border-border">
+              Temporarily hidden
+            </span>
+            <h1 className="text-2xl font-normal text-text-primary">
+              {displayName}
+            </h1>
+            <p className="text-sm text-text-secondary leading-relaxed max-w-lg mx-auto">
+              {notice}
+            </p>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              {component.securityHiddenIssueUrl && (
+                <a
+                  href={component.securityHiddenIssueUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium bg-button text-white hover:bg-button-hover transition-colors">
+                  View security review issue on GitHub
+                </a>
+              )}
+              <a
+                href={basePath || "/"}
+                className="inline-flex items-center px-4 py-2 rounded-full text-sm font-normal border border-border text-text-primary hover:bg-bg-hover transition-colors">
+                Back to Components
+              </a>
+            </div>
           </div>
         </div>
       </div>

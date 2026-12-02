@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Dedicated Admin Security tab, Daily/custom scan schedules, batch Slack reporting, GitHub flagging, and reversible component quarantine (2026-12-01 21:48 UTC)
+  - Moved Security Scan controls out of the Settings accordion into a top-level Admin `Security` tab right next to `Users` (old `#settings-security-scan` hashes redirect automatically). Includes KPI summary cards, Socket.dev/Snyk provider toggles, Backlog scan runner, recent batch run status, and a filterable Components Security table with a subtle prompt when a hidden component passes a clean re-scan.
+  - Added Daily (`1` day) and Custom days (`1` to `365`) scheduling to `securityScanScheduleDays` with a 1-hour cron drift buffer in `scheduledSecurityScanCheck` so daily runs never skip a day.
+  - Added `securityScanBatches` tracking and `securityScanSlackEnabled` / `securityScanSlackIssuesOnly` settings. Scheduled and backlog runs now send a single rolled-up Slack summary upon completion (gated by Off / Issues only / All completed scans) with a live inline preview of the Slack message in the Admin UI.
+  - Added "Notify author" GitHub issue flagging via `sendSecurityFlagMessage` using `insertPackageComment` with `alsoCreateGithubIssue: true`, pre-filled from `buildSecurityFlagDraft` in `shared/securityMessages.ts` with direct links to both the component directory URL (`buildComponentDirectoryUrl`) and its Socket.dev npm package page (`buildSocketNpmUrl`). Author replies mirror back into the thread and Slack through `githubReplySync`, and newly created issue URLs auto-link to `packages.securityHiddenIssueUrl`.
+  - Added automated security scan skip rules: a `Skip Convex team components` toggle (`securityScanSkipConvexTeam` for `github.com/convex` and `@convex-dev/*`) plus a `Skip GitHub owners` input and removable chip list (`securityScanSkipOwners` table, `convex/securitySkip.ts`) applied to scheduled, backlog, and auto-on-submit scans.
+  - Upgraded Socket.dev scanning for the Free plan: migrated from the deprecated single-package `POST /v0/purl` to batched `POST /v0/orgs/{org_slug}/purl` (`_runSocketBatchScan`, 25 packages per request, auto-resolves org slug if `SOCKET_ORG_SLUG` is unset), enabled `purlErrors=true` and `fixable=true`, added `429 Retry-After` exponential backoff, added configurable 1-hour pacing (`securityScanSpreadOverHour`, `securityScanSpreadMinutes`, `securityScanMaxPerRun` up to 500), and added a zero-quota `Check Socket quota` button (`getSocketQuota` via `GET /v0/quota`) in the Admin Security tab.
+  - Added a reversible per-component `securityHidden` quarantine toggle (`setSecurityHidden`) that logs to `userActivity` (`security_hidden_changed`) and keeps `visibility`, `featured`, `reviewStatus`, and `slug` untouched. Quarantined components are excluded from directory grids, header search, REST/MCP search (`searchPackagesByTerm`), featured/related lists, `llms.txt`, and `sitemap.xml`, while `/components/<slug>` stays HTTP 200 with a safe blanket notice and GitHub issue link (no install command, README, or untrusted links). Direct agent/API endpoints (`/api/markdown`, `/api/skill`, `/api/component-llms`, `/api/components/detail`, `/api/components/install`) return a structured security-hidden notice without install commands.
+  - Added an interactive standalone HTML preview at `mockups/security-admin-preview.html` (gitignored via `mockups/` and `security-admin-preview.html`).
+  - Files: `shared/securityMessages.ts` (new), `convex/securityAdmin.ts` (new), `convex/securitySkip.ts` (new), `src/components/admin/AdminSecurityTab.tsx` (new), `convex/schema.ts`, `convex/userValidators.ts`, `convex/securityScan.ts`, `convex/packages.ts`, `convex/githubIssues.ts`, `convex/http.ts`, `convex/router.ts`, `src/pages/Admin.tsx`, `src/pages/ComponentDetail.tsx`, `src/components/admin/AdminActivityTab.tsx`, `.gitignore`. PRD: `prds/admin-security-tab.md`
+
 ### Changed
 
 - Community component names can no longer include "Convex" (2026-11-29 00:10 UTC)
@@ -23,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files: `netlify/edge-functions/og-meta.ts`, `src/lib/convexHttp.ts`, `tests/og-meta-component-data.test.ts` (new)
 
 ### Fixed
+
+- Silenced Vite `%VITE_CONVEX_SITE_URL%` undefined env variable warning in dev and build (2026-12-02 17:11 UTC)
+  - Added `optionalConvexSiteUrl` (`transformIndexHtml` with `order: "pre"`) in `vite.config.ts` to clear `%VITE_CONVEX_SITE_URL%` before Vite's HTML env pass when `VITE_CONVEX_SITE_URL` is unset. Leaves the placeholder intact when the variable is set, preserves the existing `.convex.site` fallback in `index.html`, and runs before `contentSecurityPolicy` so production CSP hashes stay in sync.
+  - Files: `vite.config.ts`
 
 - Admin and Submit menus and tooltips no longer get cut off by tables and scroll areas (2026-10-28 00:48 UTC)
   - The Users tab Manage menu opened inside a table wrapper with `overflow-hidden`, so only a sliver showed. It now uses `RowActionMenu`, a portal menu that opens upward near the bottom of the window, closes on outside click, scroll, or Escape, and works with the arrow keys. Team rows show a "Protected" label instead of a faded disabled button, and Ban sits last behind a divider.
