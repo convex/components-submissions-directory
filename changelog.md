@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Component detail sidebar security link now says "Analyze security with Socket" and links directly to the package on Socket.dev (2026-12-02 17:52 UTC)
+  - Updated the sidebar trigger and modal heading in `src/pages/ComponentDetail.tsx` from "Community scan via Socket" to "Analyze security with Socket" with a Phosphor `ShieldChevron` icon matching the "How to get help" text size and style.
+  - Updated the modal's `Socket.dev` provider link to open `https://socket.dev/npm/package/<packageName>` directly via `buildSocketNpmUrl` instead of the generic `https://socket.dev` homepage.
+  - Files: `src/pages/ComponentDetail.tsx`
+
 - Community component names can no longer include "Convex" (2026-11-29 00:10 UTC)
   - As of Nov 28th, 2026, only the Convex team uses "Convex" in official component names. Typing it on the submit form, the profile edit modal or the edit submission page shows: `As of Nov 28th, 2026, leave "Convex" out of the name. Only the Convex team uses "Convex" in official component names.` The notice previews the cleaned name ("Convex Rate Limiter" shows as "Rate Limiter") with a one click fix, and Submit, Save and Generate stay disabled until the name changes.
   - The server enforces the same rule. `submitPackage` and `updateMySubmission` throw a `ConvexError` with the message and the suggested name, so API calls and agents get the same explanation.

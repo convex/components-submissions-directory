@@ -25,20 +25,9 @@ import {
   buildSecurityFlagDraft,
   DEFAULT_SECURITY_HIDDEN_MESSAGE,
 } from "../../../shared/securityMessages";
-import {
-  errorMessage,
-  formatRelativeTime,
-  useDebouncedValue,
-  useNow,
-} from "./adminTableParts";
+import { errorMessage, formatRelativeTime, useDebouncedValue, useNow } from "./adminTableParts";
 
-type SecurityFilter =
-  | "flagged"
-  | "hidden"
-  | "error"
-  | "unscanned"
-  | "safe"
-  | "all";
+type SecurityFilter = "flagged" | "hidden" | "error" | "unscanned" | "safe" | "all";
 
 const PRESET_SCHEDULE_DAYS = [0, 1, 3, 5, 7] as const;
 
@@ -83,20 +72,14 @@ export default function AdminSecurityTab() {
   });
 
   const updateSetting = useMutation(api.packages.updateAdminSetting);
-  const updateNumericSetting = useMutation(
-    api.packages.updateAdminSettingNumeric,
-  );
+  const updateNumericSetting = useMutation(api.packages.updateAdminSettingNumeric);
   const runBacklog = useMutation(api.packages.runSecurityScanBacklog);
   const runSingleScan = useAction(api.securityScan.runSecurityScan);
   const fetchSocketQuota = useAction(api.securityScan.getSocketQuota);
   const setSecurityHidden = useMutation(api.securityAdmin.setSecurityHidden);
-  const sendSecurityFlagMessage = useMutation(
-    api.securityAdmin.sendSecurityFlagMessage,
-  );
+  const sendSecurityFlagMessage = useMutation(api.securityAdmin.sendSecurityFlagMessage);
   const addSkipOwner = useMutation(api.securityAdmin.addSecurityScanSkipOwner);
-  const removeSkipOwner = useMutation(
-    api.securityAdmin.removeSecurityScanSkipOwner,
-  );
+  const removeSkipOwner = useMutation(api.securityAdmin.removeSecurityScanSkipOwner);
 
   const [backlogBatchSize, setBacklogBatchSize] = useState(20);
   const [isQueueing, setIsQueueing] = useState(false);
@@ -105,9 +88,7 @@ export default function AdminSecurityTab() {
   const [savingCustomDays, setSavingCustomDays] = useState(false);
   const [skipOwnerInput, setSkipOwnerInput] = useState("");
   const [addingSkipOwner, setAddingSkipOwner] = useState(false);
-  const [removingSkipOwnerId, setRemovingSkipOwnerId] = useState<string | null>(
-    null,
-  );
+  const [removingSkipOwnerId, setRemovingSkipOwnerId] = useState<string | null>(null);
   const [checkingQuota, setCheckingQuota] = useState(false);
   const [socketQuota, setSocketQuota] = useState<{
     configured: boolean;
@@ -126,8 +107,7 @@ export default function AdminSecurityTab() {
   const [sendingFlag, setSendingFlag] = useState(false);
 
   // Edit hidden notice / issue URL modal state
-  const [editHideTarget, setEditHideTarget] =
-    useState<EditHideModalTarget | null>(null);
+  const [editHideTarget, setEditHideTarget] = useState<EditHideModalTarget | null>(null);
   const [savingHideNotice, setSavingHideNotice] = useState(false);
 
   const now = useNow(30_000);
@@ -135,7 +115,7 @@ export default function AdminSecurityTab() {
   // Keep custom days input synced with persisted value when it is not a preset
   const currentScheduleDays = settings?.securityScanScheduleDays ?? 0;
   const isCustomValue = !PRESET_SCHEDULE_DAYS.includes(
-    currentScheduleDays as (typeof PRESET_SCHEDULE_DAYS)[number],
+    currentScheduleDays as (typeof PRESET_SCHEDULE_DAYS)[number]
   );
   useEffect(() => {
     if (isCustomValue) {
@@ -152,8 +132,7 @@ export default function AdminSecurityTab() {
     );
   }
 
-  const anyProviderEnabled =
-    settings.enableSocketScan || settings.enableSnykScan;
+  const anyProviderEnabled = settings.enableSocketScan || settings.enableSnykScan;
 
   const handleToggle = async (
     key:
@@ -164,7 +143,7 @@ export default function AdminSecurityTab() {
       | "securityScanSlackIssuesOnly"
       | "securityScanSkipConvexTeam"
       | "securityScanSpreadOverHour",
-    currentValue: boolean,
+    currentValue: boolean
   ) => {
     try {
       await updateSetting({ key, value: !currentValue });
@@ -177,7 +156,7 @@ export default function AdminSecurityTab() {
   const handleUpdatePacingNumeric = async (
     key: "securityScanSpreadMinutes" | "securityScanMaxPerRun",
     value: number,
-    successMessage: string,
+    successMessage: string
   ) => {
     try {
       await updateNumericSetting({ key, value });
@@ -214,7 +193,7 @@ export default function AdminSecurityTab() {
       toast.success(
         res.alreadyExists
           ? `@${res.owner} is already in the skip list`
-          : `Skipping automated scans for github.com/${res.owner}`,
+          : `Skipping automated scans for github.com/${res.owner}`
       );
     } catch (err) {
       toast.error(errorMessage(err, "Failed to add GitHub owner"));
@@ -223,10 +202,7 @@ export default function AdminSecurityTab() {
     }
   };
 
-  const handleRemoveSkipOwner = async (
-    id: Id<"securityScanSkipOwners">,
-    owner: string,
-  ) => {
+  const handleRemoveSkipOwner = async (id: Id<"securityScanSkipOwners">, owner: string) => {
     setRemovingSkipOwnerId(id);
     try {
       await removeSkipOwner({ id });
@@ -258,7 +234,7 @@ export default function AdminSecurityTab() {
           ? "Schedule set to Manual only"
           : days === 1
             ? "Schedule set to Daily"
-            : `Schedule set to every ${days} days`,
+            : `Schedule set to every ${days} days`
       );
     } catch (err) {
       toast.error(errorMessage(err, "Failed to update schedule"));
@@ -278,9 +254,7 @@ export default function AdminSecurityTab() {
         value: parsed,
       });
       toast.success(
-        parsed === 1
-          ? "Schedule set to Daily"
-          : `Custom schedule saved: every ${parsed} days`,
+        parsed === 1 ? "Schedule set to Daily" : `Custom schedule saved: every ${parsed} days`
       );
     } catch (err) {
       toast.error(errorMessage(err, "Failed to save custom schedule"));
@@ -309,7 +283,7 @@ export default function AdminSecurityTab() {
       toast.success(
         nextHidden
           ? `${label} page hidden (URL preserved with notice)`
-          : `${label} restored to normal`,
+          : `${label} restored to normal`
       );
     } catch (err) {
       toast.error(errorMessage(err, "Failed to update quarantine state"));
@@ -342,7 +316,7 @@ export default function AdminSecurityTab() {
         packageName: pkg.name,
         slug: pkg.slug,
         scanSummary: pkg.securityScanSummary,
-      }),
+      })
     );
     setAlsoGithub(pkg.hasGithubRepo);
     setAlsoHide(!pkg.securityHidden);
@@ -365,7 +339,7 @@ export default function AdminSecurityTab() {
       toast.success(
         flagTarget.hasGithubRepo && alsoGithub
           ? "Note sent to thread, GitHub issue queued, and Slack notified"
-          : "Note sent to thread and Slack notified",
+          : "Note sent to thread and Slack notified"
       );
       setFlagTarget(null);
     } catch (err) {
@@ -442,11 +416,8 @@ export default function AdminSecurityTab() {
           <p className="text-xs text-text-secondary">Flagged</p>
           <p
             className={`text-2xl font-medium mt-1 tabular-nums ${
-              (backlogStats?.flagged ?? 0) > 0
-                ? "text-red-600"
-                : "text-text-primary"
-            }`}
-          >
+              (backlogStats?.flagged ?? 0) > 0 ? "text-red-600" : "text-text-primary"
+            }`}>
             {backlogStats?.flagged ?? "—"}
           </p>
         </div>
@@ -472,11 +443,8 @@ export default function AdminSecurityTab() {
           <p className="text-xs text-text-secondary">Errors</p>
           <p
             className={`text-2xl font-medium mt-1 tabular-nums ${
-              (backlogStats?.errorCount ?? 0) > 0
-                ? "text-amber-700"
-                : "text-text-primary"
-            }`}
-          >
+              (backlogStats?.errorCount ?? 0) > 0 ? "text-amber-700" : "text-text-primary"
+            }`}>
             {backlogStats?.errorCount ?? "—"}
           </p>
         </div>
@@ -489,22 +457,18 @@ export default function AdminSecurityTab() {
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck size={16} weight="bold" className="text-green-600" />
-              <h2 className="text-sm font-medium text-text-primary">
-                Providers and scan schedule
-              </h2>
+              <h2 className="text-sm font-medium text-text-primary">Providers and scan schedule</h2>
             </div>
             <p className="text-xs text-text-secondary mt-1">
-              Choose which security scan providers to run and how often to
-              re-scan components with repository URLs.
+              Choose which security scan providers to run and how often to re-scan components with
+              repository URLs.
             </p>
           </div>
 
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Socket.dev
-                </p>
+                <p className="text-sm font-medium text-text-primary">Socket.dev</p>
                 <p className="text-xs text-text-secondary">
                   Supply chain scanning. Requires SOCKET_API_KEY.
                 </p>
@@ -513,18 +477,13 @@ export default function AdminSecurityTab() {
                 type="button"
                 role="switch"
                 aria-checked={settings.enableSocketScan}
-                onClick={() =>
-                  handleToggle("enableSocketScan", settings.enableSocketScan)
-                }
+                onClick={() => handleToggle("enableSocketScan", settings.enableSocketScan)}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                   settings.enableSocketScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.enableSocketScan
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.enableSocketScan ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -541,13 +500,10 @@ export default function AdminSecurityTab() {
                 type="button"
                 role="switch"
                 aria-checked={settings.enableSnykScan}
-                onClick={() =>
-                  handleToggle("enableSnykScan", settings.enableSnykScan)
-                }
+                onClick={() => handleToggle("enableSnykScan", settings.enableSnykScan)}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                   settings.enableSnykScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
                     settings.enableSnykScan ? "translate-x-6" : "translate-x-1"
@@ -560,31 +516,23 @@ export default function AdminSecurityTab() {
           <div className="border-t border-border pt-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Auto scan on submission
-                </p>
+                <p className="text-sm font-medium text-text-primary">Auto scan on submission</p>
                 <p className="text-xs text-text-secondary">
-                  Automatically run security scan when a new package is
-                  submitted.
+                  Automatically run security scan when a new package is submitted.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={settings.autoSecurityScan}
-                onClick={() =>
-                  handleToggle("autoSecurityScan", settings.autoSecurityScan)
-                }
+                onClick={() => handleToggle("autoSecurityScan", settings.autoSecurityScan)}
                 disabled={!anyProviderEnabled}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
                   settings.autoSecurityScan ? "bg-blue-600" : "bg-gray-300"
-                }`}
-              >
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.autoSecurityScan
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.autoSecurityScan ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -592,12 +540,9 @@ export default function AdminSecurityTab() {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Scan schedule
-                </p>
+                <p className="text-sm font-medium text-text-primary">Scan schedule</p>
                 <p className="text-xs text-text-secondary">
-                  Daily cron at 5 AM UTC re-scans components older than this
-                  interval.
+                  Daily cron at 5 AM UTC re-scans components older than this interval.
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -605,8 +550,7 @@ export default function AdminSecurityTab() {
                   value={selectValue}
                   onChange={(e) => handleScheduleSelect(e.target.value)}
                   disabled={!anyProviderEnabled}
-                  className="text-xs border border-border rounded px-2.5 py-1.5 bg-white text-text-primary disabled:opacity-50"
-                >
+                  className="text-xs border border-border rounded px-2.5 py-1.5 bg-white text-text-primary disabled:opacity-50">
                   <option value="0">Manual only</option>
                   <option value="1">Daily (every 1 day)</option>
                   <option value="3">Every 3 days</option>
@@ -631,8 +575,7 @@ export default function AdminSecurityTab() {
                       type="button"
                       onClick={handleSaveCustomDays}
                       disabled={!anyProviderEnabled || savingCustomDays}
-                      className="px-2.5 py-1.5 text-xs font-medium rounded bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50"
-                    >
+                      className="px-2.5 py-1.5 text-xs font-medium rounded bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
                       {savingCustomDays ? "Saving..." : "Save"}
                     </button>
                   </div>
@@ -649,8 +592,8 @@ export default function AdminSecurityTab() {
                   Spread scans over time window
                 </p>
                 <p className="text-xs text-text-secondary">
-                  Send batched chunks of 25 packages evenly across the window
-                  instead of bursting all at once.
+                  Send batched chunks of 25 packages evenly across the window instead of bursting
+                  all at once.
                 </p>
               </div>
               <button
@@ -659,22 +602,14 @@ export default function AdminSecurityTab() {
                 aria-checked={settings.securityScanSpreadOverHour}
                 disabled={!anyProviderEnabled}
                 onClick={() =>
-                  handleToggle(
-                    "securityScanSpreadOverHour",
-                    settings.securityScanSpreadOverHour,
-                  )
+                  handleToggle("securityScanSpreadOverHour", settings.securityScanSpreadOverHour)
                 }
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-                  settings.securityScanSpreadOverHour
-                    ? "bg-blue-600"
-                    : "bg-gray-300"
-                }`}
-              >
+                  settings.securityScanSpreadOverHour ? "bg-blue-600" : "bg-gray-300"
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.securityScanSpreadOverHour
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.securityScanSpreadOverHour ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -685,20 +620,17 @@ export default function AdminSecurityTab() {
                 <span className="text-xs text-text-secondary">Window:</span>
                 <select
                   value={String(settings.securityScanSpreadMinutes)}
-                  disabled={
-                    !anyProviderEnabled || !settings.securityScanSpreadOverHour
-                  }
+                  disabled={!anyProviderEnabled || !settings.securityScanSpreadOverHour}
                   onChange={(e) => {
                     const mins = Number(e.target.value);
                     void handleUpdatePacingNumeric(
                       "securityScanSpreadMinutes",
                       mins,
-                      `Scan pacing window set to ${mins} minutes`,
+                      `Scan pacing window set to ${mins} minutes`
                     );
                   }}
                   aria-label="Scan pacing window in minutes"
-                  className="text-xs border border-border rounded px-2 py-1 bg-white text-text-primary disabled:opacity-50"
-                >
+                  className="text-xs border border-border rounded px-2 py-1 bg-white text-text-primary disabled:opacity-50">
                   <option value="30">30 minutes</option>
                   <option value="60">60 minutes (1 hour)</option>
                   <option value="90">90 minutes</option>
@@ -707,9 +639,7 @@ export default function AdminSecurityTab() {
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs text-text-secondary">
-                  Max per scheduled run:
-                </span>
+                <span className="text-xs text-text-secondary">Max per scheduled run:</span>
                 <select
                   value={String(settings.securityScanMaxPerRun)}
                   disabled={!anyProviderEnabled}
@@ -718,12 +648,11 @@ export default function AdminSecurityTab() {
                     void handleUpdatePacingNumeric(
                       "securityScanMaxPerRun",
                       max,
-                      `Max per scheduled run set to ${max} components`,
+                      `Max per scheduled run set to ${max} components`
                     );
                   }}
                   aria-label="Max components per scheduled run"
-                  className="text-xs border border-border rounded px-2 py-1 bg-white text-text-primary disabled:opacity-50"
-                >
+                  className="text-xs border border-border rounded px-2 py-1 bg-white text-text-primary disabled:opacity-50">
                   <option value="20">20</option>
                   <option value="50">50</option>
                   <option value="100">100</option>
@@ -738,19 +667,13 @@ export default function AdminSecurityTab() {
                 {(() => {
                   const sampleCount = Math.min(
                     settings.securityScanMaxPerRun,
-                    Math.max(
-                      1,
-                      (backlogStats?.total ?? 200) -
-                        (backlogStats?.skipped ?? 0),
-                    ),
+                    Math.max(1, (backlogStats?.total ?? 200) - (backlogStats?.skipped ?? 0))
                   );
                   const chunks = Math.max(1, Math.ceil(sampleCount / 25));
                   if (!settings.securityScanSpreadOverHour || chunks === 1) {
                     return `${sampleCount} components = ${chunks} Socket batch request${chunks === 1 ? "" : "s"} (~${chunks * 100} quota units).`;
                   }
-                  const spacing = (
-                    settings.securityScanSpreadMinutes / chunks
-                  ).toFixed(1);
+                  const spacing = (settings.securityScanSpreadMinutes / chunks).toFixed(1);
                   return `${sampleCount} components = ${chunks} Socket batch requests (~${chunks * 100} quota units), spaced ~${spacing} min apart over ${settings.securityScanSpreadMinutes} min.`;
                 })()}
               </span>
@@ -759,12 +682,8 @@ export default function AdminSecurityTab() {
                 onClick={handleCheckSocketQuota}
                 disabled={checkingQuota}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-white text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50 shrink-0"
-                title="Calls GET /v0/quota (uses 0 quota units)"
-              >
-                <ArrowClockwise
-                  size={12}
-                  className={checkingQuota ? "animate-spin" : ""}
-                />
+                title="Calls GET /v0/quota (uses 0 quota units)">
+                <ArrowClockwise size={12} className={checkingQuota ? "animate-spin" : ""} />
                 {checkingQuota ? "Checking..." : "Check Socket quota"}
               </button>
             </div>
@@ -783,9 +702,7 @@ export default function AdminSecurityTab() {
                     </span>
                     <span>
                       Org slug:{" "}
-                      <code className="font-mono">
-                        {socketQuota.orgSlug ?? "auto-lookup"}
-                      </code>
+                      <code className="font-mono">{socketQuota.orgSlug ?? "auto-lookup"}</code>
                     </span>
                   </>
                 )}
@@ -797,17 +714,14 @@ export default function AdminSecurityTab() {
           <div className="border-t border-border pt-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Skip Convex team components
-                </p>
+                <p className="text-sm font-medium text-text-primary">Skip Convex team components</p>
                 <p className="text-xs text-text-secondary">
                   Exclude repositories under{" "}
                   <a
                     href="https://github.com/convex"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline hover:text-text-primary"
-                  >
+                    className="underline hover:text-text-primary">
                     github.com/convex
                   </a>{" "}
                   from scheduled, backlog, and auto scans.
@@ -818,22 +732,14 @@ export default function AdminSecurityTab() {
                 role="switch"
                 aria-checked={settings.securityScanSkipConvexTeam}
                 onClick={() =>
-                  handleToggle(
-                    "securityScanSkipConvexTeam",
-                    settings.securityScanSkipConvexTeam,
-                  )
+                  handleToggle("securityScanSkipConvexTeam", settings.securityScanSkipConvexTeam)
                 }
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  settings.securityScanSkipConvexTeam
-                    ? "bg-blue-600"
-                    : "bg-gray-300"
-                }`}
-              >
+                  settings.securityScanSkipConvexTeam ? "bg-blue-600" : "bg-gray-300"
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.securityScanSkipConvexTeam
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.securityScanSkipConvexTeam ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -842,12 +748,9 @@ export default function AdminSecurityTab() {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">
-                    Skip GitHub owners
-                  </p>
+                  <p className="text-sm font-medium text-text-primary">Skip GitHub owners</p>
                   <p className="text-xs text-text-secondary">
-                    Add GitHub usernames or orgs to skip in scheduled, backlog,
-                    and auto scans.
+                    Add GitHub usernames or orgs to skip in scheduled, backlog, and auto scans.
                   </p>
                 </div>
                 {(backlogStats?.skipped ?? 0) > 0 && (
@@ -868,7 +771,7 @@ export default function AdminSecurityTab() {
                       void handleAddSkipOwner();
                     }
                   }}
-                  placeholder="GitHub username or org (e.g. waynesutton)"
+                  placeholder="GitHub username or org"
                   aria-label="GitHub username or org to skip"
                   className="flex-1 text-xs border border-border rounded px-2.5 py-1.5 bg-white text-text-primary focus:outline-none focus:border-text-primary"
                 />
@@ -876,8 +779,7 @@ export default function AdminSecurityTab() {
                   type="button"
                   onClick={handleAddSkipOwner}
                   disabled={addingSkipOwner || !skipOwnerInput.trim()}
-                  className="px-3 py-1.5 text-xs font-medium rounded bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50"
-                >
+                  className="px-3 py-1.5 text-xs font-medium rounded bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
                   {addingSkipOwner ? "Adding..." : "Add"}
                 </button>
               </div>
@@ -887,25 +789,20 @@ export default function AdminSecurityTab() {
                   {skipOwners.map((item) => (
                     <span
                       key={item._id}
-                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-bg-primary/70 text-text-primary border border-border"
-                    >
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-bg-primary/70 text-text-primary border border-border">
                       <a
                         href={`https://github.com/${item.owner}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:underline font-mono text-[11px]"
-                      >
+                        className="hover:underline font-mono text-[11px]">
                         @{item.owner}
                       </a>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleRemoveSkipOwner(item._id, item.owner)
-                        }
+                        onClick={() => handleRemoveSkipOwner(item._id, item.owner)}
                         disabled={removingSkipOwnerId === item._id}
                         aria-label={`Remove ${item.owner} from skip list`}
-                        className="p-0.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50"
-                      >
+                        className="p-0.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors disabled:opacity-50">
                         <X size={11} weight="bold" />
                       </button>
                     </span>
@@ -921,22 +818,18 @@ export default function AdminSecurityTab() {
           <div>
             <div className="flex items-center gap-2">
               <SlackLogo size={16} weight="bold" className="text-text-primary" />
-              <h2 className="text-sm font-medium text-text-primary">
-                Slack reporting and backlog
-              </h2>
+              <h2 className="text-sm font-medium text-text-primary">Slack reporting and backlog</h2>
             </div>
             <p className="text-xs text-text-secondary mt-1">
-              Send one rolled-up Slack summary when a scan batch finishes, or
-              only alert when issues are detected.
+              Send one rolled-up Slack summary when a scan batch finishes, or only alert when issues
+              are detected.
             </p>
           </div>
 
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Send Slack scan reports
-                </p>
+                <p className="text-sm font-medium text-text-primary">Send Slack scan reports</p>
                 <p className="text-xs text-text-secondary">
                   Post completed security scan summaries to Slack.
                 </p>
@@ -946,22 +839,14 @@ export default function AdminSecurityTab() {
                 role="switch"
                 aria-checked={settings.securityScanSlackEnabled}
                 onClick={() =>
-                  handleToggle(
-                    "securityScanSlackEnabled",
-                    settings.securityScanSlackEnabled,
-                  )
+                  handleToggle("securityScanSlackEnabled", settings.securityScanSlackEnabled)
                 }
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  settings.securityScanSlackEnabled
-                    ? "bg-blue-600"
-                    : "bg-gray-300"
-                }`}
-              >
+                  settings.securityScanSlackEnabled ? "bg-blue-600" : "bg-gray-300"
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.securityScanSlackEnabled
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.securityScanSlackEnabled ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -970,15 +855,13 @@ export default function AdminSecurityTab() {
             <div
               className={`flex items-center justify-between gap-3 ${
                 settings.securityScanSlackEnabled ? "" : "opacity-50"
-              }`}
-            >
+              }`}>
               <div>
                 <p className="text-sm font-medium text-text-primary">
                   Only notify when security issues are found
                 </p>
                 <p className="text-xs text-text-secondary">
-                  Stay quiet on clean runs; post only when unsafe or warning
-                  components are found.
+                  Stay quiet on clean runs; post only when unsafe or warning components are found.
                 </p>
               </div>
               <button
@@ -987,22 +870,14 @@ export default function AdminSecurityTab() {
                 aria-checked={settings.securityScanSlackIssuesOnly}
                 disabled={!settings.securityScanSlackEnabled}
                 onClick={() =>
-                  handleToggle(
-                    "securityScanSlackIssuesOnly",
-                    settings.securityScanSlackIssuesOnly,
-                  )
+                  handleToggle("securityScanSlackIssuesOnly", settings.securityScanSlackIssuesOnly)
                 }
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
-                  settings.securityScanSlackIssuesOnly
-                    ? "bg-blue-600"
-                    : "bg-gray-300"
-                }`}
-              >
+                  settings.securityScanSlackIssuesOnly ? "bg-blue-600" : "bg-gray-300"
+                }`}>
                 <span
                   className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    settings.securityScanSlackIssuesOnly
-                      ? "translate-x-6"
-                      : "translate-x-1"
+                    settings.securityScanSlackIssuesOnly ? "translate-x-6" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -1017,9 +892,7 @@ export default function AdminSecurityTab() {
           <div className="border-t border-border pt-3 space-y-2.5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <p className="text-sm font-medium text-text-primary">
-                  Scan backlog
-                </p>
+                <p className="text-sm font-medium text-text-primary">Scan backlog</p>
                 <p className="text-xs text-text-secondary">
                   {backlogStats
                     ? `${backlogStats.unscanned} unscanned, ${backlogStats.errorCount} errors${backlogStats.scanning > 0 ? `, ${backlogStats.scanning} scanning` : ""}`
@@ -1032,11 +905,8 @@ export default function AdminSecurityTab() {
                 <div className="flex items-center gap-2">
                   <select
                     value={backlogBatchSize}
-                    onChange={(e) =>
-                      setBacklogBatchSize(Number(e.target.value))
-                    }
-                    className="text-xs border border-border rounded px-2 py-1.5 bg-white text-text-primary"
-                  >
+                    onChange={(e) => setBacklogBatchSize(Number(e.target.value))}
+                    className="text-xs border border-border rounded px-2 py-1.5 bg-white text-text-primary">
                     <option value={5}>5</option>
                     <option value={10}>10</option>
                     <option value={20}>20</option>
@@ -1051,20 +921,15 @@ export default function AdminSecurityTab() {
                         const result = await runBacklog({
                           batchSize: backlogBatchSize,
                         });
-                        toast.success(
-                          `Queued ${result.queued} packages for security scanning`,
-                        );
+                        toast.success(`Queued ${result.queued} packages for security scanning`);
                       } catch (err) {
-                        toast.error(
-                          errorMessage(err, "Failed to queue security scans"),
-                        );
+                        toast.error(errorMessage(err, "Failed to queue security scans"));
                       } finally {
                         setIsQueueing(false);
                       }
                     }}
                     disabled={isQueueing}
-                    className="px-3 py-1.5 text-xs font-medium rounded bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors disabled:opacity-50"
-                  >
+                    className="px-3 py-1.5 text-xs font-medium rounded bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors disabled:opacity-50">
                     {isQueueing
                       ? "Queueing..."
                       : `Scan next ${Math.min(backlogBatchSize, backlogStats.unscanned + backlogStats.errorCount)}`}
@@ -1108,8 +973,7 @@ export default function AdminSecurityTab() {
                   filter === pill.value
                     ? "bg-text-primary text-white"
                     : "bg-bg-primary/60 text-text-secondary hover:bg-bg-hover"
-                }`}
-              >
+                }`}>
                 {pill.label}
                 {pill.count !== undefined ? ` (${pill.count})` : ""}
               </button>
@@ -1132,9 +996,7 @@ export default function AdminSecurityTab() {
         </div>
 
         {packages === undefined ? (
-          <div className="p-8 text-center text-xs text-text-secondary">
-            Loading components...
-          </div>
+          <div className="p-8 text-center text-xs text-text-secondary">Loading components...</div>
         ) : packages.length === 0 ? (
           <div className="p-8 text-center text-xs text-text-secondary">
             No components match this filter.
@@ -1148,21 +1010,16 @@ export default function AdminSecurityTab() {
                   <th className="py-2.5 px-4 font-medium">Scan status</th>
                   <th className="py-2.5 px-4 font-medium">GitHub issue</th>
                   <th className="py-2.5 px-4 font-medium">Hide page</th>
-                  <th className="py-2.5 px-4 font-medium text-right">
-                    Actions
-                  </th>
+                  <th className="py-2.5 px-4 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-xs">
                 {packages.map((pkg) => {
                   const displayName = pkg.componentName ?? pkg.name;
                   const status = pkg.securityScanStatus ?? "not_scanned";
-                  const badgeClass =
-                    STATUS_BADGE[status] ?? STATUS_BADGE.not_scanned;
-                  const issueUrl =
-                    pkg.securityHiddenIssueUrl ?? pkg.latestGithubIssueUrl;
-                  const isSafeWhileHidden =
-                    pkg.securityHidden && status === "safe";
+                  const badgeClass = STATUS_BADGE[status] ?? STATUS_BADGE.not_scanned;
+                  const issueUrl = pkg.securityHiddenIssueUrl ?? pkg.latestGithubIssueUrl;
+                  const isSafeWhileHidden = pkg.securityHidden && status === "safe";
 
                   return (
                     <tr key={pkg._id} className="hover:bg-bg-primary/20">
@@ -1175,8 +1032,7 @@ export default function AdminSecurityTab() {
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-text-secondary hover:text-text-primary"
-                              title="Open public component URL"
-                            >
+                              title="Open public component URL">
                               <ArrowSquareOut size={13} />
                             </a>
                           )}
@@ -1189,8 +1045,7 @@ export default function AdminSecurityTab() {
                       <td className="py-3 px-4 align-top max-w-sm">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${badgeClass}`}
-                          >
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${badgeClass}`}>
                             {status === "unsafe" || status === "warning" ? (
                               <ShieldWarning size={12} weight="bold" />
                             ) : status === "safe" ? (
@@ -1213,8 +1068,7 @@ export default function AdminSecurityTab() {
                                 pkg.githubOwner
                                   ? `Skipped in automated scans (github.com/${pkg.githubOwner})`
                                   : "Skipped in automated scans"
-                              }
-                            >
+                              }>
                               Skipped
                             </span>
                           )}
@@ -1235,8 +1089,7 @@ export default function AdminSecurityTab() {
                             <button
                               type="button"
                               onClick={() => handleToggleHidden(pkg)}
-                              className="underline font-medium hover:text-green-950"
-                            >
+                              className="underline font-medium hover:text-green-950">
                               Restore
                             </button>
                           </div>
@@ -1249,14 +1102,11 @@ export default function AdminSecurityTab() {
                             href={issueUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-blue-700 hover:underline"
-                          >
+                            className="inline-flex items-center gap-1 text-blue-700 hover:underline">
                             <GithubLogo size={13} />
                             <span>
                               View issue
-                              {pkg.latestGithubIssueState
-                                ? ` (${pkg.latestGithubIssueState})`
-                                : ""}
+                              {pkg.latestGithubIssueState ? ` (${pkg.latestGithubIssueState})` : ""}
                             </span>
                           </a>
                         ) : (
@@ -1275,13 +1125,10 @@ export default function AdminSecurityTab() {
                             onClick={() => handleToggleHidden(pkg)}
                             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
                               pkg.securityHidden ? "bg-red-600" : "bg-gray-300"
-                            }`}
-                          >
+                            }`}>
                             <span
                               className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                pkg.securityHidden
-                                  ? "translate-x-4.5"
-                                  : "translate-x-0.5"
+                                pkg.securityHidden ? "translate-x-4.5" : "translate-x-0.5"
                               }`}
                             />
                           </button>
@@ -1293,16 +1140,12 @@ export default function AdminSecurityTab() {
                                   packageId: pkg._id,
                                   displayName,
                                   issueUrl:
-                                    pkg.securityHiddenIssueUrl ??
-                                    pkg.latestGithubIssueUrl ??
-                                    "",
+                                    pkg.securityHiddenIssueUrl ?? pkg.latestGithubIssueUrl ?? "",
                                   message:
-                                    pkg.securityHiddenMessage ??
-                                    DEFAULT_SECURITY_HIDDEN_MESSAGE,
+                                    pkg.securityHiddenMessage ?? DEFAULT_SECURITY_HIDDEN_MESSAGE,
                                 })
                               }
-                              className="text-[11px] text-text-secondary hover:text-text-primary underline"
-                            >
+                              className="text-[11px] text-text-secondary hover:text-text-primary underline">
                               Edit notice
                             </button>
                           )}
@@ -1314,8 +1157,7 @@ export default function AdminSecurityTab() {
                           <button
                             type="button"
                             onClick={() => openFlagModal(pkg)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-white text-text-primary hover:bg-bg-hover transition-colors text-[11px] font-medium"
-                          >
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-white text-text-primary hover:bg-bg-hover transition-colors text-[11px] font-medium">
                             <GithubLogo size={12} />
                             Notify author
                           </button>
@@ -1329,8 +1171,7 @@ export default function AdminSecurityTab() {
                             }
                             onClick={() => handleRescan(pkg._id, displayName)}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-white text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors text-[11px] disabled:opacity-40"
-                            title="Run security scan now"
-                          >
+                            title="Run security scan now">
                             <ArrowClockwise
                               size={12}
                               className={
@@ -1356,20 +1197,18 @@ export default function AdminSecurityTab() {
       {flagTarget && (
         <div
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-          onClick={() => !sendingFlag && setFlagTarget(null)}
-        >
+          onClick={() => !sendingFlag && setFlagTarget(null)}>
           <div
             className="bg-white rounded-xl border border-border max-w-lg w-full p-5 space-y-4 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
+            onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-medium text-text-primary">
                   Notify author: {flagTarget.displayName}
                 </h3>
                 <p className="text-xs text-text-secondary mt-0.5">
-                  Posts to the component&apos;s private message thread, notifies
-                  Slack, and syncs any GitHub replies back to Slack.
+                  Posts to the component&apos;s private message thread, notifies Slack, and syncs
+                  any GitHub replies back to Slack.
                 </p>
               </div>
               <button
@@ -1377,8 +1216,7 @@ export default function AdminSecurityTab() {
                 onClick={() => setFlagTarget(null)}
                 disabled={sendingFlag}
                 className="text-text-secondary hover:text-text-primary p-1"
-                aria-label="Close modal"
-              >
+                aria-label="Close modal">
                 <X size={16} />
               </button>
             </div>
@@ -1399,8 +1237,7 @@ export default function AdminSecurityTab() {
               <label
                 className={`flex items-center gap-2 ${
                   flagTarget.hasGithubRepo ? "" : "opacity-50"
-                }`}
-              >
+                }`}>
                 <input
                   type="checkbox"
                   checked={flagTarget.hasGithubRepo && alsoGithub}
@@ -1422,8 +1259,8 @@ export default function AdminSecurityTab() {
                     onChange={(e) => setAlsoHide(e.target.checked)}
                   />
                   <span>
-                    Also hide component page contents (keeps URL live with safe
-                    notice and issue link)
+                    Also hide component page contents (keeps URL live with safe notice and issue
+                    link)
                   </span>
                 </label>
               )}
@@ -1434,16 +1271,14 @@ export default function AdminSecurityTab() {
                 type="button"
                 onClick={() => setFlagTarget(null)}
                 disabled={sendingFlag}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-border text-text-primary hover:bg-bg-hover transition-colors"
-              >
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-border text-text-primary hover:bg-bg-hover transition-colors">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSendFlag}
                 disabled={sendingFlag || !draftContent.trim()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50"
-              >
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
                 <PaperPlaneTilt size={13} />
                 {sendingFlag ? "Sending..." : "Send note"}
               </button>
@@ -1456,12 +1291,10 @@ export default function AdminSecurityTab() {
       {editHideTarget && (
         <div
           className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-          onClick={() => !savingHideNotice && setEditHideTarget(null)}
-        >
+          onClick={() => !savingHideNotice && setEditHideTarget(null)}>
           <div
             className="bg-white rounded-xl border border-border max-w-md w-full p-5 space-y-4 shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
+            onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-medium text-text-primary">
@@ -1476,8 +1309,7 @@ export default function AdminSecurityTab() {
                 onClick={() => setEditHideTarget(null)}
                 disabled={savingHideNotice}
                 className="text-text-secondary hover:text-text-primary p-1"
-                aria-label="Close modal"
-              >
+                aria-label="Close modal">
                 <X size={16} />
               </button>
             </div>
@@ -1523,16 +1355,14 @@ export default function AdminSecurityTab() {
                 type="button"
                 onClick={() => setEditHideTarget(null)}
                 disabled={savingHideNotice}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-border text-text-primary hover:bg-bg-hover transition-colors"
-              >
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-border text-text-primary hover:bg-bg-hover transition-colors">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveHideNotice}
                 disabled={savingHideNotice}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50"
-              >
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
                 <Eye size={13} />
                 {savingHideNotice ? "Saving..." : "Save notice"}
               </button>

@@ -24,7 +24,10 @@ import { preloadMarkdown } from "../lib/markdownChunk";
 import { useDirectoryCategories } from "../lib/categories";
 import { useComponentBySlug } from "../lib/convexHttp";
 import { buildComponentClientUrls } from "../../shared/componentUrls";
-import { DEFAULT_SECURITY_HIDDEN_MESSAGE } from "../../shared/securityMessages";
+import {
+  buildSocketNpmUrl,
+  DEFAULT_SECURITY_HIDDEN_MESSAGE,
+} from "../../shared/securityMessages";
 import {
   setComponentSeoTags,
   setRobotsTag,
@@ -59,7 +62,7 @@ import {
   avatarUrl,
   thumbnailImageProps,
 } from "../lib/images";
-import { FileArrowDown, ClipboardText, DiscordLogo } from "@phosphor-icons/react";
+import { FileArrowDown, ClipboardText, DiscordLogo, ShieldChevron } from "@phosphor-icons/react";
 
 class MarkdownErrorBoundary extends Component<
   { children: ReactNode; label: string },
@@ -582,11 +585,13 @@ function ComponentHelpModal({
 // Security scan sidebar box + modal for public component detail page
 function SecurityScanBox({
   packageId,
+  packageName,
   repositoryUrl,
   showModal,
   onShowModalChange,
 }: {
   packageId: string;
+  packageName: string;
   repositoryUrl?: string;
   showModal: boolean;
   onShowModalChange: (open: boolean) => void;
@@ -606,11 +611,12 @@ function SecurityScanBox({
   }
 
   return (
-    <>
+    <div>
       <button
         onClick={() => onShowModalChange(true)}
-        className="inline-flex items-center gap-2 py-1 text-text-secondary hover:text-text-primary transition-colors">
-        <span className="text-xs font-medium">Community scan via Socket</span>
+        className="inline-flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary transition-colors">
+        <ShieldChevron className="w-3.5 h-3.5" />
+        Analyze security with Socket
       </button>
 
       {showModal &&
@@ -618,17 +624,19 @@ function SecurityScanBox({
           <SecurityReportModal
             onClose={() => onShowModalChange(false)}
             scanData={scanData}
+            packageName={packageName}
             repositoryUrl={repositoryUrl}
           />,
           document.body
         )}
-    </>
+    </div>
   );
 }
 
 function SecurityReportModal({
   onClose,
   scanData,
+  packageName,
   repositoryUrl,
 }: {
   onClose: () => void;
@@ -651,6 +659,7 @@ function SecurityReportModal({
       snyk?: string;
     };
   };
+  packageName: string;
   repositoryUrl?: string;
 }) {
   useEffect(() => {
@@ -684,7 +693,7 @@ function SecurityReportModal({
     snyk: "Snyk",
   };
   const providerUrls: Record<string, string> = {
-    socket: "https://socket.dev",
+    socket: buildSocketNpmUrl(packageName) ?? "https://socket.dev",
     snyk: "https://snyk.io",
   };
   const hasFindings = scanData.findings.length > 0 || scanData.recommendations.length > 0;
@@ -705,7 +714,7 @@ function SecurityReportModal({
 
         {/* Header */}
         <div className="mb-5 pr-8">
-          <h2 className="text-lg font-medium text-text-primary">Community scan via Socket</h2>
+          <h2 className="text-lg font-medium text-text-primary">Analyze security with Socket</h2>
         </div>
 
         <div className="space-y-4">
@@ -1469,6 +1478,7 @@ export default function ComponentDetail({ slug }: ComponentDetailProps) {
             {/* Security scan report box */}
             <SecurityScanBox
               packageId={component._id}
+              packageName={component.name}
               repositoryUrl={component.repositoryUrl}
               showModal={showSecurityReportModal}
               onShowModalChange={setShowSecurityReportModal}
