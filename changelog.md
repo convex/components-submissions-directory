@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Version-scoped Security Review Override ("Mark OK") in Admin > Security (2026-12-02 18:58 UTC)
+  - Added optional `securityApprovedVersion`, `securityApprovedAt`, `securityApprovedBy`, and `securityApprovedNote` fields on `packages` plus `security_override_changed` activity logging.
+  - Added admin-only `setSecurityApproval` mutation in `convex/securityAdmin.ts` and `isSecurityApprovedForCurrentVersion` helper in `convex/securitySkip.ts`. Marking a flagged package OK moves it out of Flagged into Safe (`reviewed ok` badge), keeps scheduled/batch re-scans quiet for the reviewed version while still recording raw scan history in `securityScanRuns`, and automatically expires the override when a newer npm version is published.
+  - Updated `formatLatestSecurityScan` in `convex/packages.ts` so public component/submit security modals and agent reads see `status: "safe"` with `reviewedByAdmin: true` instead of false-positive recommendations while the version is approved.
+  - Added `Mark OK` modal, `Revoke OK` action, `name@version` display, and direct `Socket.dev` link per row in `src/components/admin/AdminSecurityTab.tsx`.
+  - Files: `convex/schema.ts`, `convex/userValidators.ts`, `convex/securitySkip.ts`, `convex/securityAdmin.ts`, `convex/packages.ts`, `src/components/admin/AdminSecurityTab.tsx`, `src/components/admin/AdminActivityTab.tsx`. PRD: `prds/security-review-override.md`
+
 - Dedicated Admin Security tab, Daily/custom scan schedules, batch Slack reporting, GitHub flagging, and reversible component quarantine (2026-12-01 21:48 UTC)
   - Moved Security Scan controls out of the Settings accordion into a top-level Admin `Security` tab right next to `Users` (old `#settings-security-scan` hashes redirect automatically). Includes KPI summary cards, Socket.dev/Snyk provider toggles, Backlog scan runner, recent batch run status, and a filterable Components Security table with a subtle prompt when a hidden component passes a clean re-scan.
   - Added Daily (`1` day) and Custom days (`1` to `365`) scheduling to `securityScanScheduleDays` with a 1-hour cron drift buffer in `scheduledSecurityScanCheck` so daily runs never skip a day.

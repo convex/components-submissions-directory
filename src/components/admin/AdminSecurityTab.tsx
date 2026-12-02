@@ -23,6 +23,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   buildSecurityFlagDraft,
+  buildSocketNpmUrl,
   DEFAULT_SECURITY_HIDDEN_MESSAGE,
 } from "../../../shared/securityMessages";
 import { errorMessage, formatRelativeTime, useDebouncedValue, useNow } from "./adminTableParts";
@@ -56,6 +57,14 @@ type EditHideModalTarget = {
   message: string;
 };
 
+type ApproveModalTarget = {
+  packageId: Id<"packages">;
+  displayName: string;
+  packageName: string;
+  version: string;
+  scanSummary?: string;
+};
+
 export default function AdminSecurityTab() {
   const settings = useQuery(api.packages.getAdminSettings);
   const backlogStats = useQuery(api.packages.getSecurityScanBacklogStats);
@@ -77,6 +86,7 @@ export default function AdminSecurityTab() {
   const runSingleScan = useAction(api.securityScan.runSecurityScan);
   const fetchSocketQuota = useAction(api.securityScan.getSocketQuota);
   const setSecurityHidden = useMutation(api.securityAdmin.setSecurityHidden);
+  const setSecurityApproval = useMutation(api.securityAdmin.setSecurityApproval);
   const sendSecurityFlagMessage = useMutation(api.securityAdmin.sendSecurityFlagMessage);
   const addSkipOwner = useMutation(api.securityAdmin.addSecurityScanSkipOwner);
   const removeSkipOwner = useMutation(api.securityAdmin.removeSecurityScanSkipOwner);
@@ -109,6 +119,12 @@ export default function AdminSecurityTab() {
   // Edit hidden notice / issue URL modal state
   const [editHideTarget, setEditHideTarget] = useState<EditHideModalTarget | null>(null);
   const [savingHideNotice, setSavingHideNotice] = useState(false);
+
+  // Mark OK (version-scoped security override) modal state
+  const [approveTarget, setApproveTarget] = useState<ApproveModalTarget | null>(null);
+  const [approveNote, setApproveNote] = useState("");
+  const [savingApproval, setSavingApproval] = useState(false);
+  const [revokingApprovalId, setRevokingApprovalId] = useState<string | null>(null);
 
   const now = useNow(30_000);
 
@@ -376,6 +392,61 @@ export default function AdminSecurityTab() {
       toast.error(errorMessage(err, "Failed to queue security scan"));
     } finally {
       setScanningId(null);
+    }
+  };
+
+  const openApproveModal = (pkg: {
+    _id: Id<"packages">;
+    name: string;
+    version: string;
+    componentName?: string;
+    securityScanSummary?: string;
+  }) => {
+    setApproveTarget({
+      packageId: pkg._id,
+      displayName: pkg.componentName ?? pkg.name,
+      packageName: pkg.name,
+      version: pkg.version,
+      scanSummary: pkg.securityScanSummary,
+    });
+    setApproveNote("");
+  };
+
+  const handleConfirmApprove = async () => {
+    if (!approveTarget) return;
+    setSavingApproval(true);
+    try {
+      await setSecurityApproval({
+        packageId: approveTarget.packageId,
+        approved: true,
+        note: approveNote.trim() || undefined,
+      });
+      toast.success(
+        `Marked ${approveTarget.displayName} v${approveTarget.version} as reviewed OK`
+      );
+      setApproveTarget(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to save security review override"));
+    } finally {
+      setSavingApproval(false);
+    }
+  };
+
+  const handleRevokeApproval = async (
+    packageId: Id<"packages">,
+    displayName: string
+  ) => {
+    setRevokingApprovalId(packageId);
+    try {
+      await setSecurityApproval({
+        packageId,
+        approved: false,
+      });
+      toast.success(`Revoked review override for ${displayName}`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to revoke security review override"));
+    } finally {
+      setRevokingApprovalId(null);
     }
   };
 
@@ -995,6 +1066,7 @@ export default function AdminSecurityTab() {
                   const status = pkg.securityScanStatus ?? "not_scanned";
                   const badgeClass = STATUS_BADGE[status] ?? STATUS_BADGE.not_scanned;
                   const issueUrl = pkg.securityHiddenIssueUrl ?? pkg.latestGithubIssueUrl;
+                  const socketUrl = buildSocketNpmUrl(pkg.name);
                   const isSafeWhileHidden = pkg.securityHidden && status === "safe";
 
                   return (
@@ -1013,8 +1085,19 @@ export default function AdminSecurityTab() {
                             </a>
                           )}
                         </div>
-                        <div className="text-[11px] text-text-secondary font-mono mt-0.5">
-                          {pkg.name}
+                        <div className="text-[11px] text-text-secondary font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {pkg.name}@{pkg.version}
+                          </span>
+                          {socketUrl && (
+                            <a
+                              href={socketUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-sans text-blue-700 hover:underline">
+                              Socket.dev
+                            </a>
+                          )}
                         </div>
                       </td>
 
@@ -1029,7 +1112,9 @@ export default function AdminSecurityTab() {
                             ) : status === "error" ? (
                               <Warning size={12} weight="bold" />
                             ) : null}
-                            {status.replace("_", " ")}
+                            {pkg.securityApproved && status === "safe"
+                              ? "reviewed ok"
+                              : status.replace("_", " ")}
                           </span>
                           {pkg.securityHidden && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-800 border border-gray-300">
@@ -1054,10 +1139,18 @@ export default function AdminSecurityTab() {
                             </span>
                           )}
                         </div>
-                        {pkg.securityScanSummary && (
-                          <p className="text-[11px] text-text-secondary mt-1 line-clamp-2">
-                            {pkg.securityScanSummary}
+                        {pkg.securityApproved ? (
+                          <p className="text-[11px] text-green-800 mt-1 line-clamp-2">
+                            Approved v{pkg.securityApprovedVersion}
+                            {pkg.securityApprovedBy ? ` by ${pkg.securityApprovedBy}` : ""}
+                            {pkg.securityApprovedNote ? `: ${pkg.securityApprovedNote}` : ""}
                           </p>
+                        ) : (
+                          pkg.securityScanSummary && (
+                            <p className="text-[11px] text-text-secondary mt-1 line-clamp-2">
+                              {pkg.securityScanSummary}
+                            </p>
+                          )
                         )}
                         {status === "error" &&
                           pkg.securityScanError &&
@@ -1137,6 +1230,27 @@ export default function AdminSecurityTab() {
 
                       <td className="py-3 px-4 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {(status === "unsafe" || status === "warning") &&
+                            !pkg.securityApproved && (
+                              <button
+                                type="button"
+                                onClick={() => openApproveModal(pkg)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-green-300 bg-green-50 text-green-800 hover:bg-green-100 transition-colors text-[11px] font-medium"
+                                title="Mark this version reviewed OK and move out of Flagged">
+                                <CheckCircle size={12} weight="bold" />
+                                Mark OK
+                              </button>
+                            )}
+                          {pkg.securityApproved && (
+                            <button
+                              type="button"
+                              disabled={revokingApprovalId === pkg._id}
+                              onClick={() => handleRevokeApproval(pkg._id, displayName)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-white text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors text-[11px] disabled:opacity-40"
+                              title="Revoke review override and restore automated scan status">
+                              Revoke OK
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openFlagModal(pkg)}
@@ -1348,6 +1462,85 @@ export default function AdminSecurityTab() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
                 <Eye size={13} />
                 {savingHideNotice ? "Saving..." : "Save notice"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mark OK (Version-Scoped Security Review Override) Modal */}
+      {approveTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          onClick={() => !savingApproval && setApproveTarget(null)}>
+          <div
+            className="bg-white rounded-xl border border-border max-w-lg w-full p-5 space-y-4 shadow-lg"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-medium text-text-primary">
+                  Mark reviewed OK: {approveTarget.displayName}
+                </h3>
+                <p className="text-xs text-text-secondary mt-0.5">
+                  Marks <span className="font-mono">{approveTarget.packageName}@{approveTarget.version}</span> as
+                  safe so it leaves Flagged and stays quiet on scheduled re-scans. Automatically
+                  resets when a newer npm version is published.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApproveTarget(null)}
+                disabled={savingApproval}
+                className="text-text-secondary hover:text-text-primary p-1"
+                aria-label="Close modal">
+                <X size={16} />
+              </button>
+            </div>
+
+            {approveTarget.scanSummary && (
+              <div className="rounded-lg border border-border bg-bg-primary/40 px-3 py-2 text-xs text-text-secondary flex items-center justify-between gap-2">
+                <span className="truncate">{approveTarget.scanSummary}</span>
+                {buildSocketNpmUrl(approveTarget.packageName) && (
+                  <a
+                    href={buildSocketNpmUrl(approveTarget.packageName)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline shrink-0 font-medium">
+                    Open Socket.dev
+                  </a>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-text-primary mb-1">
+                Review note (optional, admin only)
+              </label>
+              <textarea
+                rows={3}
+                value={approveNote}
+                onChange={(e) => setApproveNote(e.target.value)}
+                maxLength={500}
+                placeholder="e.g. Verified source code; High CVE is from a transitive peer dependency."
+                className="w-full text-xs border border-border rounded-lg p-2.5 bg-white text-text-primary focus:outline-none focus:border-text-primary"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setApproveTarget(null)}
+                disabled={savingApproval}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-border text-text-primary hover:bg-bg-hover transition-colors">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmApprove}
+                disabled={savingApproval}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-button text-white hover:bg-button-hover transition-colors disabled:opacity-50">
+                <CheckCircle size={13} weight="bold" />
+                {savingApproval ? "Saving..." : "Mark OK"}
               </button>
             </div>
           </div>

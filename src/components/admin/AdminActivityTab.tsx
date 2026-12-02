@@ -88,6 +88,7 @@ const TYPE_LABEL: Record<ActivityType, string> = {
   media_updated: "Media changed",
   visibility_changed: "Visibility",
   security_hidden_changed: "Security review",
+  security_override_changed: "Security override",
   deletion_requested: "Deletion requested",
   deletion_cancelled: "Deletion cancelled",
   rereview_requested: "Re-review requested",

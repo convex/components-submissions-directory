@@ -277,6 +277,12 @@ const applicationTables = {
     securityHiddenBy: v.optional(v.string()),
     securityHiddenIssueUrl: v.optional(v.string()),
     securityHiddenMessage: v.optional(v.string()),
+    // Version-scoped admin security review override ("Mark OK"): clears false
+    // positive scan alerts for the reviewed version and auto-expires on new releases.
+    securityApprovedVersion: v.optional(v.string()),
+    securityApprovedAt: v.optional(v.number()),
+    securityApprovedBy: v.optional(v.string()),
+    securityApprovedNote: v.optional(v.string()),
   })
     .index("by_name", ["name"])
     .index("by_submitted_at", ["submittedAt"])

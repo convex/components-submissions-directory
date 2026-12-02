@@ -13,6 +13,7 @@ import { recountCategoryStats } from "./packages";
 import {
   getPackageGithubOwner,
   isPackageSkippedFromSecurityScan,
+  isSecurityApprovedForCurrentVersion,
   loadSecurityScanSkipConfig,
   normalizeGithubOwnerInput,
 } from "./securitySkip";
@@ -32,6 +33,7 @@ const securityFilterValidator = v.union(
 const securityPackageRowValidator = v.object({
   _id: v.id("packages"),
   name: v.string(),
+  version: v.string(),
   componentName: v.optional(v.string()),
   slug: v.optional(v.string()),
   repositoryUrl: v.optional(v.string()),
@@ -44,6 +46,11 @@ const securityPackageRowValidator = v.object({
   securityScanError: v.optional(v.string()),
   socketScanStatus: v.optional(v.string()),
   snykScanStatus: v.optional(v.string()),
+  securityApproved: v.boolean(),
+  securityApprovedVersion: v.optional(v.string()),
+  securityApprovedAt: v.optional(v.number()),
+  securityApprovedBy: v.optional(v.string()),
+  securityApprovedNote: v.optional(v.string()),
   securityHidden: v.boolean(),
   securityHiddenAt: v.optional(v.number()),
   securityHiddenBy: v.optional(v.string()),
@@ -139,6 +146,7 @@ export const listPackagesForSecurityTab = query({
         return {
           _id: pkg._id,
           name: pkg.name,
+          version: pkg.version,
           componentName: pkg.componentName,
           slug: pkg.slug,
           repositoryUrl: pkg.repositoryUrl,
@@ -151,6 +159,11 @@ export const listPackagesForSecurityTab = query({
           securityScanError: pkg.securityScanError,
           socketScanStatus: pkg.socketScanStatus,
           snykScanStatus: pkg.snykScanStatus,
+          securityApproved: isSecurityApprovedForCurrentVersion(pkg),
+          securityApprovedVersion: pkg.securityApprovedVersion,
+          securityApprovedAt: pkg.securityApprovedAt,
+          securityApprovedBy: pkg.securityApprovedBy,
+          securityApprovedNote: pkg.securityApprovedNote,
           securityHidden: pkg.securityHidden === true,
           securityHiddenAt: pkg.securityHiddenAt,
           securityHiddenBy: pkg.securityHiddenBy,
@@ -438,6 +451,77 @@ export const removeSecurityScanSkipOwner = mutation({
     const existing = await ctx.db.get("securityScanSkipOwners", args.id);
     if (!existing) return null;
     await ctx.db.delete("securityScanSkipOwners", args.id);
+    return null;
+  },
+});
+
+// Version-scoped admin security review override ("Mark OK"). Clears false
+// positive alerts for the current npm version while keeping full scan history,
+// and automatically expires when a newer version is published.
+export const setSecurityApproval = mutation({
+  args: {
+    packageId: v.id("packages"),
+    approved: v.boolean(),
+    note: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAdminIdentity(ctx);
+    const pkg = await ctx.db.get("packages", args.packageId);
+    if (!pkg) {
+      throw new ConvexError("Package not found");
+    }
+
+    const trimmedNote = args.note?.trim() || undefined;
+    if (trimmedNote && trimmedNote.length > 500) {
+      throw new ConvexError("Review note must be 500 characters or fewer");
+    }
+
+    if (args.approved) {
+      await ctx.db.patch("packages", args.packageId, {
+        securityApprovedVersion: pkg.version,
+        securityApprovedAt: Date.now(),
+        securityApprovedBy: admin.email,
+        securityApprovedNote: trimmedNote,
+        securityScanStatus: "safe" as const,
+      });
+
+      await logUserActivity(ctx, {
+        actorEmail: admin.email,
+        actorName: admin.identity.name,
+        actorRole: "admin",
+        type: "security_override_changed",
+        pkg,
+        summary: `Marked v${pkg.version} reviewed OK${trimmedNote ? `: ${trimmedNote}` : ""}`,
+      });
+    } else {
+      const latestRun = await ctx.db
+        .query("securityScanRuns")
+        .withIndex("by_package_and_created", (q) =>
+          q.eq("packageId", args.packageId),
+        )
+        .order("desc")
+        .first();
+
+      await ctx.db.patch("packages", args.packageId, {
+        securityApprovedVersion: undefined,
+        securityApprovedAt: undefined,
+        securityApprovedBy: undefined,
+        securityApprovedNote: undefined,
+        securityScanStatus: latestRun?.status ?? ("not_scanned" as const),
+        securityScanSummary: latestRun?.summary,
+      });
+
+      await logUserActivity(ctx, {
+        actorEmail: admin.email,
+        actorName: admin.identity.name,
+        actorRole: "admin",
+        type: "security_override_changed",
+        pkg,
+        summary: `Revoked security review override for v${pkg.version}`,
+      });
+    }
+
     return null;
   },
 });

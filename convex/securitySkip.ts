@@ -75,3 +75,16 @@ export function isPackageSkippedFromSecurityScan(
   }
   return false;
 }
+
+// Check whether an admin has explicitly reviewed and cleared the package's
+// current npm version. Automatically expires when a newer version is synced.
+export function isSecurityApprovedForCurrentVersion(pkg: {
+  version?: string;
+  securityApprovedVersion?: string;
+}): boolean {
+  return Boolean(
+    pkg.securityApprovedVersion &&
+      pkg.version &&
+      pkg.securityApprovedVersion === pkg.version,
+  );
+}

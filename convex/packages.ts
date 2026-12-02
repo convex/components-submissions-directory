@@ -12,6 +12,7 @@ import {
 import { getAdminIdentity, requireAdminIdentity } from "./auth";
 import {
   isPackageSkippedFromSecurityScan,
+  isSecurityApprovedForCurrentVersion,
   loadSecurityScanSkipConfig,
 } from "./securitySkip";
 import { fetchGitLabIssueCounts, fetchGitLabIssues } from "./gitlabApi";
@@ -3521,17 +3522,33 @@ export const _saveSecurityScanResultAndRun = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Update denormalized package fields
+    const pkg = await ctx.db.get("packages", args.packageId);
+    const approvedForVersion = pkg ? isSecurityApprovedForCurrentVersion(pkg) : false;
+    const staleApproval = Boolean(pkg?.securityApprovedVersion && !approvedForVersion);
+    const effectiveStatus =
+      approvedForVersion && (args.status === "unsafe" || args.status === "warning")
+        ? ("safe" as const)
+        : args.status;
+
+    // Update denormalized package fields (clear stale override if version changed)
     await ctx.db.patch(args.packageId, {
-      securityScanStatus: args.status,
+      securityScanStatus: effectiveStatus,
       securityScanSummary: args.summary,
       securityScanUpdatedAt: args.createdAt,
       securityScanError: args.error,
       socketScanStatus: args.socketScanStatus,
       snykScanStatus: args.snykScanStatus,
       devinScanStatus: args.devinScanStatus,
+      ...(staleApproval
+        ? {
+            securityApprovedVersion: undefined,
+            securityApprovedAt: undefined,
+            securityApprovedBy: undefined,
+            securityApprovedNote: undefined,
+          }
+        : {}),
     });
-    // Insert history row
+    // Insert raw history row for complete audit trail
     await ctx.db.insert("securityScanRuns", {
       packageId: args.packageId,
       createdAt: args.createdAt,
@@ -3547,13 +3564,13 @@ export const _saveSecurityScanResultAndRun = internalMutation({
     if (args.batchId) {
       const batch = await ctx.db.get("securityScanBatches", args.batchId);
       if (batch && batch.status === "running") {
-        const pkg = await ctx.db.get("packages", args.packageId);
         const completed = batch.completed + 1;
-        const safe = batch.safe + (args.status === "safe" ? 1 : 0);
-        const warning = batch.warning + (args.status === "warning" ? 1 : 0);
-        const unsafe = batch.unsafe + (args.status === "unsafe" ? 1 : 0);
-        const errors = batch.errors + (args.status === "error" ? 1 : 0);
-        const isFlagged = args.status === "unsafe" || args.status === "warning";
+        const safe = batch.safe + (effectiveStatus === "safe" ? 1 : 0);
+        const warning = batch.warning + (effectiveStatus === "warning" ? 1 : 0);
+        const unsafe = batch.unsafe + (effectiveStatus === "unsafe" ? 1 : 0);
+        const errors = batch.errors + (effectiveStatus === "error" ? 1 : 0);
+        const isFlagged =
+          effectiveStatus === "unsafe" || effectiveStatus === "warning";
         const flaggedPackages =
           isFlagged && pkg
             ? [
@@ -3562,7 +3579,7 @@ export const _saveSecurityScanResultAndRun = internalMutation({
                   packageId: pkg._id,
                   name: pkg.componentName ?? pkg.name,
                   slug: pkg.slug,
-                  status: args.status,
+                  status: effectiveStatus,
                   summary: compactSlackSummary(args.summary),
                 },
               ]
@@ -3666,6 +3683,7 @@ export const getLatestSecurityScan = query({
         v.literal("error"),
       ),
       summary: v.optional(v.string()),
+      reviewedByAdmin: v.optional(v.boolean()),
       findingCount: v.number(),
       providerCount: v.number(),
       lastScannedAt: v.optional(v.number()),
@@ -3723,10 +3741,28 @@ function formatLatestSecurityScan(
   latestRun: Doc<"securityScanRuns"> | null,
 ) {
   const providerCount = pkg.socketScanStatus ? 1 : 0;
+  const approvedForVersion = isSecurityApprovedForCurrentVersion(pkg);
+
+  if (approvedForVersion) {
+    return {
+      status: "safe" as const,
+      summary: "Reviewed and approved by Convex team",
+      reviewedByAdmin: true,
+      findingCount: 0,
+      providerCount,
+      lastScannedAt: pkg.securityScanUpdatedAt,
+      findings: [],
+      recommendations: [],
+      providerStatuses: {
+        socket: pkg.socketScanStatus,
+      },
+    };
+  }
 
   return {
     status,
     summary: pkg.securityScanSummary,
+    reviewedByAdmin: false,
     findingCount: latestRun?.findings?.length ?? 0,
     providerCount,
     lastScannedAt: pkg.securityScanUpdatedAt,
