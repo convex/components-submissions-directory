@@ -208,7 +208,7 @@ Admin Security tab queries and mutations. Provides `listPackagesForSecurityTab` 
 
 ### `convex/securitySkip.ts`
 
-Pure helpers for normalizing GitHub owner names/URLs, evaluating whether a package should be skipped by automated, backlog, or on-submit security scans based on `securityScanSkipConvexTeam` and `securityScanSkipOwners`, and checking version-scoped admin security approvals (`isSecurityApprovedForCurrentVersion`).
+Pure helpers for normalizing GitHub owner names/URLs, evaluating whether a package should be skipped by automated, backlog, or on-submit security scans based on `securityScanSkipConvexTeam` and `securityScanSkipOwners`, checking version-scoped admin security approvals (`isSecurityApprovedForCurrentVersion`), and gating opt-in automated security responses (`shouldAutoRespondToSecurityScan`).
 
 ### `convex/aiProviderFallback.ts`
 
@@ -730,7 +730,7 @@ Admin Users tab. Search, status filter, deactivated and banned count pills, rows
 
 ### `src/components/admin/AdminSecurityTab.tsx`
 
-Top-level Admin Security tab rendered next to Users. Displays security KPI summary cards, Socket.dev provider toggle, Daily and custom-day (`1..365`) schedule selector, pacing and Socket quota check controls, Slack reporting toggle and mode selector (`Issues only` vs `All completed scans`) with live Slack message preview, manual backlog scan runner, recent batch status banner, and a filterable Components Security table with per-row GitHub draft notification modal, reversible Security Hide toggle + notice editor, clean re-scan unhide prompt, `name@version` with a Socket.dev link, version-scoped Mark OK modal (optional Slack post) with `reviewed ok` badge and Revoke OK, and Re-scan action.
+Top-level Admin Security tab rendered next to Users. Displays security KPI summary cards, Socket.dev provider toggle, Daily and custom-day (`1..365`) schedule selector, pacing and Socket quota check controls, Slack reporting toggle and mode selector (`Issues only` vs `All completed scans`) with live Slack message preview, manual backlog scan runner, opt-in Automated response toggles (severity trigger, auto-hide, auto-GitHub issue), recent batch status banner, and a filterable Components Security table with per-row GitHub draft notification modal, reversible Security Hide toggle + notice editor, clean re-scan unhide prompt, `name@version` with a Socket.dev link, version-scoped Mark OK modal (optional Slack post) with `reviewed ok` badge and Revoke OK, and Re-scan action.
 
 ### `mockups/security-admin-preview.html`
 

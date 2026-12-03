@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Opt-in Security Auto-Response automation in Admin > Security (2026-12-03 01:44 UTC)
+  - Added per-version deduplication fields (`securityAutoActionedVersion`, `securityAutoActionedAt`) on `packages` and four opt-in `adminSettings` toggles (`securityAutoRespondEnabled`, `securityAutoRespondIncludeWarning`, `securityAutoHideEnabled`, `securityAutoGithubIssueEnabled`, all off by default).
+  - When enabled and a Socket.dev scan flags a component as `unsafe` (or optionally `warning`), `maybeApplyAutoSecurityResponse` in `convex/packages.ts` automatically hides the listing (`securityHidden`), opens a GitHub issue with `buildSecurityFlagDraft` via `insertPackageComment` (skipping non-GitHub repos cleanly and syncing replies via `githubReplySync`), and posts a Slack alert with direct links to Socket.dev and `/components/submissions/admin/security`.
+  - Guards via `shouldAutoRespondToSecurityScan` in `convex/securitySkip.ts` ensure auto-response runs at most once per `name@version` and skips reviewed ("Mark OK") versions and excluded repos (`github.com/convex` or custom skip owners).
+  - Added the **Automated response** controls and live behavior summary to `src/components/admin/AdminSecurityTab.tsx`.
+  - Files: `convex/schema.ts`, `convex/securitySkip.ts`, `convex/packages.ts`, `src/components/admin/AdminSecurityTab.tsx`, `prds/security-auto-response.md` (new). PRD: `prds/security-auto-response.md`
+
 - Direct URL for the Admin Security tab at `/components/submissions/admin/security` (2026-12-03 00:54 UTC)
   - Routed `/components/submissions/admin/security` to `<Admin initialTab="security" />` in `src/main.tsx` (unkeyed so switching tabs never remounts Admin or loses state).
   - Synced the browser URL in `src/pages/Admin.tsx` when switching into/out of the Security tab and on browser Back/Forward, while preserving `#admin-security`, `#settings-security-scan`, and `#pkg-<id>` hash links.

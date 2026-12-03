@@ -158,7 +158,11 @@ export default function AdminSecurityTab() {
       | "securityScanSlackEnabled"
       | "securityScanSlackIssuesOnly"
       | "securityScanSkipConvexTeam"
-      | "securityScanSpreadOverHour",
+      | "securityScanSpreadOverHour"
+      | "securityAutoRespondEnabled"
+      | "securityAutoRespondIncludeWarning"
+      | "securityAutoHideEnabled"
+      | "securityAutoGithubIssueEnabled",
     currentValue: boolean
   ) => {
     try {
@@ -1027,6 +1031,137 @@ export default function AdminSecurityTab() {
                 <span>{formatRelativeTime(latestBatch.startedAt, now)}</span>
               </div>
             )}
+          </div>
+
+          {/* Automated response to flagged Socket.dev scans (opt-in, once per version) */}
+          <div className="border-t border-border pt-3 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-text-primary">
+                  Auto-respond to flagged scans
+                </p>
+                <p className="text-xs text-text-secondary">
+                  Automatically quarantine, open a GitHub issue, and alert Slack once per flagged
+                  version. Respects Mark OK and skip rules.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.securityAutoRespondEnabled}
+                disabled={!anyProviderEnabled}
+                onClick={() =>
+                  handleToggle("securityAutoRespondEnabled", settings.securityAutoRespondEnabled)
+                }
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                  settings.securityAutoRespondEnabled ? "bg-blue-600" : "bg-gray-300"
+                }`}>
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    settings.securityAutoRespondEnabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-text-primary">Trigger severity</p>
+                <p className="text-[11px] text-text-secondary">
+                  Defaulting to unsafe avoids quarantining minor Socket warnings.
+                </p>
+              </div>
+              <select
+                value={settings.securityAutoRespondIncludeWarning ? "unsafe_and_warning" : "unsafe"}
+                disabled={!anyProviderEnabled || !settings.securityAutoRespondEnabled}
+                onChange={async (e) => {
+                  const includeWarning = e.target.value === "unsafe_and_warning";
+                  try {
+                    await updateSetting({
+                      key: "securityAutoRespondIncludeWarning",
+                      value: includeWarning,
+                    });
+                    toast.success("Auto-response severity updated");
+                  } catch (err) {
+                    toast.error(errorMessage(err, "Failed to update severity"));
+                  }
+                }}
+                aria-label="Automated response trigger severity"
+                className="text-xs border border-border rounded px-2 py-1 bg-white text-text-primary disabled:opacity-50">
+                <option value="unsafe">Unsafe only (critical/high)</option>
+                <option value="unsafe_and_warning">Unsafe + Warning</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-text-primary">Auto-hide component listing</p>
+                <p className="text-[11px] text-text-secondary">
+                  Reversibly hide install commands and README with the security notice.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.securityAutoHideEnabled}
+                disabled={!anyProviderEnabled || !settings.securityAutoRespondEnabled}
+                onClick={() =>
+                  handleToggle("securityAutoHideEnabled", settings.securityAutoHideEnabled)
+                }
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                  settings.securityAutoHideEnabled ? "bg-blue-600" : "bg-gray-300"
+                }`}>
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    settings.securityAutoHideEnabled ? "translate-x-4.5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-text-primary">Auto-open GitHub issue</p>
+                <p className="text-[11px] text-text-secondary">
+                  Uses the standard security flag template on GitHub repos and syncs author replies.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.securityAutoGithubIssueEnabled}
+                disabled={!anyProviderEnabled || !settings.securityAutoRespondEnabled}
+                onClick={() =>
+                  handleToggle(
+                    "securityAutoGithubIssueEnabled",
+                    settings.securityAutoGithubIssueEnabled
+                  )
+                }
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                  settings.securityAutoGithubIssueEnabled ? "bg-blue-600" : "bg-gray-300"
+                }`}>
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    settings.securityAutoGithubIssueEnabled ? "translate-x-4.5" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="rounded-md bg-bg-primary/60 border border-border px-3 py-2 text-[11px] text-text-secondary">
+              {!settings.securityAutoRespondEnabled
+                ? "Off: flagged scans only appear in Admin > Security and Slack batch reports."
+                : (() => {
+                    const triggerLabel = settings.securityAutoRespondIncludeWarning
+                      ? "unsafe or warning"
+                      : "unsafe";
+                    const steps: Array<string> = [];
+                    if (settings.securityAutoHideEnabled) steps.push("hide listing");
+                    if (settings.securityAutoGithubIssueEnabled) steps.push("open GitHub issue");
+                    steps.push("alert Slack");
+                    return `On ${triggerLabel} scan: ${steps.join(", ")} (once per version; skips Mark OK and excluded repos).`;
+                  })()}
+            </div>
           </div>
         </section>
       </div>

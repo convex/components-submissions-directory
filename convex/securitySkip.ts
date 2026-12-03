@@ -88,3 +88,42 @@ export function isSecurityApprovedForCurrentVersion(pkg: {
       pkg.securityApprovedVersion === pkg.version,
   );
 }
+
+export type SecurityAutoRespondSettings = {
+  securityAutoRespondEnabled: boolean;
+  securityAutoRespondIncludeWarning: boolean;
+  securityAutoHideEnabled: boolean;
+  securityAutoGithubIssueEnabled: boolean;
+};
+
+// Decide whether a completed security scan should trigger automated response
+// (quarantine, GitHub issue, and Slack alert). Guards against false positives,
+// skipped repos, reviewed versions, and repeat alerts for the same npm version.
+export function shouldAutoRespondToSecurityScan(
+  pkg: {
+    version?: string;
+    securityApprovedVersion?: string;
+    securityAutoActionedVersion?: string;
+  },
+  effectiveStatus: "safe" | "unsafe" | "warning" | "error",
+  settings: SecurityAutoRespondSettings,
+  isSkipped: boolean,
+): boolean {
+  if (!settings.securityAutoRespondEnabled || isSkipped) {
+    return false;
+  }
+  const severityMatches =
+    effectiveStatus === "unsafe" ||
+    (settings.securityAutoRespondIncludeWarning &&
+      effectiveStatus === "warning");
+  if (!severityMatches) {
+    return false;
+  }
+  if (isSecurityApprovedForCurrentVersion(pkg)) {
+    return false;
+  }
+  if (pkg.version && pkg.securityAutoActionedVersion === pkg.version) {
+    return false;
+  }
+  return true;
+}

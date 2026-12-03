@@ -283,6 +283,9 @@ const applicationTables = {
     securityApprovedAt: v.optional(v.number()),
     securityApprovedBy: v.optional(v.string()),
     securityApprovedNote: v.optional(v.string()),
+    // Per-version dedup guard for automated security responses (hide + GitHub issue + Slack)
+    securityAutoActionedVersion: v.optional(v.string()),
+    securityAutoActionedAt: v.optional(v.number()),
   })
     .index("by_name", ["name"])
     .index("by_submitted_at", ["submittedAt"])

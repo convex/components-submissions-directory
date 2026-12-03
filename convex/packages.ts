@@ -14,8 +14,11 @@ import {
   isPackageSkippedFromSecurityScan,
   isSecurityApprovedForCurrentVersion,
   loadSecurityScanSkipConfig,
+  shouldAutoRespondToSecurityScan,
+  type SecurityAutoRespondSettings,
 } from "./securitySkip";
 import { fetchGitLabIssueCounts, fetchGitLabIssues } from "./gitlabApi";
+import { parseGitHubRepo } from "./githubIssues";
 import { formatSlackNotification } from "./slack";
 import {
   createApprovalDraft,
@@ -23,8 +26,15 @@ import {
   insertPackageComment,
   isTeamComment,
   maybeAutoSend,
+  SYSTEM_AUTHOR,
+  TEAM_AUTHOR_NAME,
   upsertRejectionDraft,
 } from "./packageMessaging";
+import {
+  buildSecurityFlagDraft,
+  buildSocketNpmUrl,
+  DEFAULT_SECURITY_HIDDEN_MESSAGE,
+} from "../shared/securityMessages";
 import {
   GUEST_MAX_CHECKS_PER_HOUR,
   GUEST_PREFLIGHT_SETTING_KEY,
@@ -3498,6 +3508,127 @@ export const _updateSecurityScanStatus = internalMutation({
   },
 });
 
+// Load the opt-in automated security response settings from adminSettings.
+async function loadSecurityAutoRespondSettings(
+  ctx: MutationCtx,
+): Promise<SecurityAutoRespondSettings> {
+  const [enabled, includeWarning, autoHide, autoGithubIssue] =
+    await Promise.all(
+      [
+        "securityAutoRespondEnabled",
+        "securityAutoRespondIncludeWarning",
+        "securityAutoHideEnabled",
+        "securityAutoGithubIssueEnabled",
+      ].map((key) =>
+        ctx.db
+          .query("adminSettings")
+          .withIndex("by_key", (q) => q.eq("key", key))
+          .first(),
+      ),
+    );
+  return {
+    securityAutoRespondEnabled: enabled?.value ?? false,
+    securityAutoRespondIncludeWarning: includeWarning?.value ?? false,
+    securityAutoHideEnabled: autoHide?.value ?? false,
+    securityAutoGithubIssueEnabled: autoGithubIssue?.value ?? false,
+  };
+}
+
+// Run automated quarantine, GitHub issue notification, and Slack alert when a
+// flagged scan matches the admin's opt-in auto-response rules (once per version).
+async function maybeApplyAutoSecurityResponse(
+  ctx: MutationCtx,
+  pkg: Doc<"packages">,
+  effectiveStatus: "safe" | "unsafe" | "warning" | "error",
+  summary: string,
+) {
+  if (effectiveStatus !== "unsafe" && effectiveStatus !== "warning") return;
+
+  const [settings, skipConfig] = await Promise.all([
+    loadSecurityAutoRespondSettings(ctx),
+    loadSecurityScanSkipConfig(ctx),
+  ]);
+  const isSkipped = isPackageSkippedFromSecurityScan(pkg, skipConfig);
+  if (
+    !shouldAutoRespondToSecurityScan(pkg, effectiveStatus, settings, isSkipped)
+  ) {
+    return;
+  }
+
+  const now = Date.now();
+  const displayName = packageDisplayName(pkg);
+  const actionsTaken: Array<string> = [];
+
+  // Record per-version dedup guard first so repeated scans of this version are idempotent.
+  await ctx.db.patch("packages", pkg._id, {
+    securityAutoActionedVersion: pkg.version,
+    securityAutoActionedAt: now,
+  });
+
+  // 1. Optional auto-hide (preserves existing manual hide notice/actor if already hidden)
+  if (settings.securityAutoHideEnabled && !pkg.securityHidden) {
+    await ctx.db.patch("packages", pkg._id, {
+      securityHidden: true,
+      securityHiddenAt: now,
+      securityHiddenBy: SYSTEM_AUTHOR,
+      securityHiddenMessage:
+        pkg.securityHiddenMessage ?? DEFAULT_SECURITY_HIDDEN_MESSAGE,
+    });
+    await logUserActivity(ctx, {
+      actorEmail: SYSTEM_AUTHOR,
+      actorName: TEAM_AUTHOR_NAME,
+      actorRole: "admin",
+      type: "security_hidden_changed",
+      pkg,
+      summary: `Auto-hid component page after ${effectiveStatus} security scan (${pkg.name}@${pkg.version})`,
+    });
+    await recountCategoryStats(ctx);
+    actionsTaken.push("listing hidden");
+  }
+
+  // 2. Optional GitHub issue + private thread comment (auto-skips non-GitHub repos)
+  if (settings.securityAutoGithubIssueEnabled) {
+    const hasGithubRepo = parseGitHubRepo(pkg.repositoryUrl) !== null;
+    const draft = buildSecurityFlagDraft({
+      displayName,
+      packageName: pkg.name,
+      slug: pkg.slug,
+      scanSummary: summary,
+    });
+    await insertPackageComment(ctx, {
+      pkg,
+      content: draft,
+      authorEmail: SYSTEM_AUTHOR,
+      authorName: TEAM_AUTHOR_NAME,
+      isAdmin: true,
+      alsoCreateGithubIssue: hasGithubRepo,
+      source: "system",
+    });
+    actionsTaken.push(
+      hasGithubRepo ? "GitHub issue queued" : "thread note posted (non-GitHub repo)",
+    );
+  }
+
+  // 3. Notify Slack with direct links to Socket.dev and Admin > Security
+  const socketUrl = buildSocketNpmUrl(pkg.name);
+  const adminUrl = "https://www.convex.dev/components/submissions/admin/security";
+  const actionLine =
+    actionsTaken.length > 0 ? actionsTaken.join(", ") : "alert only";
+  const slackText = [
+    `Auto security response (${effectiveStatus}): ${displayName} (${pkg.name}@${pkg.version})`,
+    `Summary: ${compactSlackSummary(summary)}`,
+    `Actions: ${actionLine}`,
+    socketUrl ? `Socket: ${socketUrl}` : null,
+    `Admin: ${adminUrl}`,
+  ]
+    .filter((line): line is string => Boolean(line))
+    .join("\n");
+
+  await ctx.scheduler.runAfter(0, internal.slack.sendMessage, {
+    text: slackText,
+  });
+}
+
 // Save security scan result and create run history in one transaction
 export const _saveSecurityScanResultAndRun = internalMutation({
   args: {
@@ -3560,6 +3691,15 @@ export const _saveSecurityScanResultAndRun = internalMutation({
       error: args.error,
       triggeredBy: args.triggeredBy,
     });
+
+    if (pkg) {
+      await maybeApplyAutoSecurityResponse(
+        ctx,
+        pkg,
+        effectiveStatus,
+        args.summary,
+      );
+    }
 
     if (args.batchId) {
       const batch = await ctx.db.get("securityScanBatches", args.batchId);
@@ -4081,6 +4221,25 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettingsNumeric")
     .withIndex("by_key", (q) => q.eq("key", "securityScanMaxPerRun"))
     .first();
+  // Automated security response toggles (all opt-in, default false)
+  const [
+    securityAutoRespondEnabled,
+    securityAutoRespondIncludeWarning,
+    securityAutoHideEnabled,
+    securityAutoGithubIssueEnabled,
+  ] = await Promise.all(
+    [
+      "securityAutoRespondEnabled",
+      "securityAutoRespondIncludeWarning",
+      "securityAutoHideEnabled",
+      "securityAutoGithubIssueEnabled",
+    ].map((key) =>
+      ctx.db
+        .query("adminSettings")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .first(),
+    ),
+  );
   // Downloads display toggles for public pages (Directory, ComponentDetail)
   const showWeeklyDownloads = await ctx.db
     .query("adminSettings")
@@ -4142,6 +4301,12 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     securityScanSpreadOverHour: securityScanSpreadOverHour?.value ?? true,
     securityScanSpreadMinutes: securityScanSpreadMinutes?.value ?? 60,
     securityScanMaxPerRun: securityScanMaxPerRun?.value ?? 250,
+    securityAutoRespondEnabled: securityAutoRespondEnabled?.value ?? false,
+    securityAutoRespondIncludeWarning:
+      securityAutoRespondIncludeWarning?.value ?? false,
+    securityAutoHideEnabled: securityAutoHideEnabled?.value ?? false,
+    securityAutoGithubIssueEnabled:
+      securityAutoGithubIssueEnabled?.value ?? false,
     // Defaults: weekly on (current behavior), all-time off until enabled
     showWeeklyDownloads: showWeeklyDownloads?.value ?? true,
     showAllTimeDownloads: showAllTimeDownloads?.value ?? false,
@@ -4179,6 +4344,10 @@ const adminSettingsReturnValidator = v.object({
   securityScanSpreadOverHour: v.boolean(),
   securityScanSpreadMinutes: v.number(),
   securityScanMaxPerRun: v.number(),
+  securityAutoRespondEnabled: v.boolean(),
+  securityAutoRespondIncludeWarning: v.boolean(),
+  securityAutoHideEnabled: v.boolean(),
+  securityAutoGithubIssueEnabled: v.boolean(),
   showWeeklyDownloads: v.boolean(),
   showAllTimeDownloads: v.boolean(),
   showListViewThumbnails: v.boolean(),
@@ -4291,6 +4460,10 @@ export const updateAdminSetting = mutation({
       v.literal("securityScanSlackIssuesOnly"),
       v.literal("securityScanSkipConvexTeam"),
       v.literal("securityScanSpreadOverHour"),
+      v.literal("securityAutoRespondEnabled"),
+      v.literal("securityAutoRespondIncludeWarning"),
+      v.literal("securityAutoHideEnabled"),
+      v.literal("securityAutoGithubIssueEnabled"),
       v.literal("showWeeklyDownloads"),
       v.literal("showAllTimeDownloads"),
       v.literal("showListViewThumbnails"),
