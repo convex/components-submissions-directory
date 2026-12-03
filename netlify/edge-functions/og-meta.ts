@@ -61,6 +61,7 @@ function isNoindexPath(pathname: string): boolean {
   return (
     path === "/components/submissions" ||
     path === "/components/submissions/admin" ||
+    path.startsWith("/components/submissions/admin/") ||
     path === "/components/callback" ||
     path === "/components/dashboard" ||
     path === "/components/profile" ||

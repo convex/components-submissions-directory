@@ -3335,7 +3335,7 @@ function StatusLegend() {
   );
 }
 
-export default function Admin() {
+export default function Admin({ initialTab }: { initialTab?: "security" } = {}) {
   const { isAuthenticated, isLoading: authLoading, signIn } = useAuth();
   const loggedInUser = useQuery(api.auth.loggedInUser);
   const isAdmin = useQuery(api.auth.isAdmin);
@@ -3434,6 +3434,7 @@ export default function Admin() {
             packages={packages}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
+            initialTab={initialTab}
           />
         )}
       </main>
@@ -11572,18 +11573,22 @@ function AdminDashboard({
   packages,
   searchTerm,
   setSearchTerm,
+  initialTab,
 }: {
   userEmail?: string;
   packages: any[] | undefined;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
+  initialTab?: "security";
 }) {
   // Admin settings for default reward amount
   const adminSettings = useQuery(api.packages.getAdminSettings);
   const defaultRewardAmount = adminSettings?.defaultRewardAmount ?? 25;
 
-  // Default to all to show complete overview first
-  const [activeFilter, setActiveFilter] = useState<FilterType>("all");
+  // Default to all (or security when opened at /components/submissions/admin/security)
+  const [activeFilter, setActiveFilter] = useState<FilterType>(
+    initialTab === "security" ? "security" : "all",
+  );
   // Pagination state - track current page for each filter
   const [currentPage, setCurrentPage] = useState<Record<FilterType, number>>({
     all: 1,
@@ -11660,7 +11665,7 @@ function AdminDashboard({
         window.history.replaceState(
           window.history.state,
           "",
-          `${window.location.pathname}${window.location.search}`,
+          `/components/submissions/admin/security${window.location.search}`,
         );
         return;
       }
@@ -11805,10 +11810,36 @@ function AdminDashboard({
     ADMIN_SETTINGS_SECTIONS[0].id,
   );
 
-  // Reset page to 1 when filter changes
+  // Sync active tab when navigating via browser Back/Forward between /admin and /admin/security
+  useEffect(() => {
+    if (initialTab === "security") {
+      setActiveFilter("security");
+    } else {
+      setActiveFilter((prev) => (prev === "security" ? "all" : prev));
+    }
+  }, [initialTab]);
+
+  // Reset page to 1 when filter changes and keep /submissions/admin/security URL in sync
   const handleFilterChange = (filter: FilterType) => {
     setActiveFilter(filter);
     setCurrentPage((prev) => ({ ...prev, [filter]: 1 }));
+    if (typeof window === "undefined") return;
+    const baseAdminPath = "/components/submissions/admin";
+    const securityPath = `${baseAdminPath}/security`;
+    const normalizedPath = window.location.pathname.replace(/\/+$/, "");
+    if (filter === "security" && normalizedPath !== securityPath) {
+      window.history.pushState(
+        window.history.state,
+        "",
+        `${securityPath}${window.location.search}`,
+      );
+    } else if (filter !== "security" && normalizedPath === securityPath) {
+      window.history.pushState(
+        window.history.state,
+        "",
+        `${baseAdminPath}${window.location.search}`,
+      );
+    }
   };
 
   // Cross-links between the Activity and Users tabs

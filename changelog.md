@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Direct URL for the Admin Security tab at `/components/submissions/admin/security` (2026-12-03 00:54 UTC)
+  - Routed `/components/submissions/admin/security` to `<Admin initialTab="security" />` in `src/main.tsx` (unkeyed so switching tabs never remounts Admin or loses state).
+  - Synced the browser URL in `src/pages/Admin.tsx` when switching into/out of the Security tab and on browser Back/Forward, while preserving `#admin-security`, `#settings-security-scan`, and `#pkg-<id>` hash links.
+  - Added `/components/submissions/admin/*` to `isNoindexPath` in `netlify/edge-functions/og-meta.ts` so crawlers receive `X-Robots-Tag: noindex`.
+  - Files: `src/main.tsx`, `src/pages/Admin.tsx`, `netlify/edge-functions/og-meta.ts`
+
 - Version-scoped Security Review Override ("Mark OK") in Admin > Security (2026-12-02 18:58 UTC)
   - Added optional `securityApprovedVersion`, `securityApprovedAt`, `securityApprovedBy`, and `securityApprovedNote` fields on `packages` plus `security_override_changed` activity logging.
   - Added admin-only `setSecurityApproval` mutation in `convex/securityAdmin.ts` and `isSecurityApprovedForCurrentVersion` helper in `convex/securitySkip.ts`. Marking a flagged package OK moves it out of Flagged into Safe (`reviewed ok` badge), keeps scheduled/batch re-scans quiet for the reviewed version while still recording raw scan history in `securityScanRuns`, and automatically expires the override when a newer npm version is published.

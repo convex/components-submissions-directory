@@ -192,9 +192,14 @@ function Router() {
 
   // Submissions routes
   if (segments[0] === "submissions") {
-    // /submissions/admin = Admin dashboard (requires @convex.dev email)
-    if (segments.length === 2 && segments[1] === "admin") {
-      return <Admin />;
+    // /submissions/admin and /submissions/admin/security = Admin dashboard (requires @convex.dev email)
+    if (
+      segments[1] === "admin" &&
+      (segments.length === 2 ||
+        (segments.length === 3 && segments[2] === "security"))
+    ) {
+      const initialTab = segments[2] === "security" ? "security" : undefined;
+      return <Admin initialTab={initialTab} />;
     }
     // /submissions = Submissions directory (admin only, others go to /components)
     return <SubmissionsGate />;
