@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import { requireAdminIdentity } from "./auth";
 import { buildSkillMdFromContent } from "../shared/buildSkillMd";
 import { stripUnsafeHtml } from "../shared/sanitizeMarkdown";
+import { rewriteRenamedGithubOrgs } from "../shared/repoUrl";
 
 // Save generated SEO content to a package
 export const _saveSeoContent = internalMutation({
@@ -219,6 +220,12 @@ export const updateGeneratedContent = mutation({
       if (typeof patch[key] === "string") {
         patch[key] = stripUnsafeHtml(patch[key]);
       }
+    }
+    // Keep the stored README equal to what the hourly README update fetches
+    if (typeof patch.readmeIncludedMarkdown === "string") {
+      patch.readmeIncludedMarkdown = rewriteRenamedGithubOrgs(
+        patch.readmeIncludedMarkdown,
+      );
     }
 
     // Auto-rebuild skillMd when content fields change (unless admin explicitly passed skillMd)

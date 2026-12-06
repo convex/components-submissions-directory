@@ -10,7 +10,7 @@ Components have their own tables, functions, and scheduled jobs. They install wi
 
 ## Components Authoring
 
-See a list of **[component ideas or request from the team and community.](https://github.com/orgs/get-convex/projects/1/views/1)**
+See a list of **[component ideas or request from the team and community.](https://github.com/orgs/convex/projects/1/views/1)**
 
 We're looking for developers to build and submit components.
 
@@ -34,7 +34,7 @@ Visit the [Components Directory](https://www.convex.dev/components) to see exist
 
 ## How to Submit
 
-1. Build a convex component you need or pick one from the **[ components challenge list](https://github.com/orgs/get-convex/projects/1/views/1)**
+1. Build a convex component you need or pick one from the **[ components challenge list](https://github.com/orgs/convex/projects/1/views/1)**
 2. Follow the [authoring guide](https://docs.convex.dev/components/authoring) to structure your component
 3. Publish to npm
 4. [Submit your component](https://www.convex.dev/components/submit) for review

@@ -49,7 +49,7 @@ import {
   isOfficialComponent,
   OFFICIAL_CATEGORY_SLUG,
 } from "../shared/officialComponents";
-import { parseRepoUrl } from "../shared/repoUrl";
+import { parseRepoUrl, rewriteRenamedGithubOrgs } from "../shared/repoUrl";
 import { MCP_ENABLED_SETTING_KEY } from "../shared/mcpServer";
 import { convexNameError, nameContainsConvex } from "../shared/componentName";
 import {
@@ -210,7 +210,7 @@ async function rebuildCuratedBadgesForCategoryMembers(
 }
 
 // ============ HELPER: Approved + visible official components ============
-// Membership source for the derived "official" category (get-convex org / @convex-dev scope).
+// Membership source for the derived "official" category (convex GitHub org, formerly get-convex / @convex-dev scope).
 // Exported for the scheduled official README auto-update (convex/readmeAutoUpdate.ts).
 export async function listApprovedOfficialPackages(
   ctx: QueryCtx | MutationCtx,
@@ -1248,6 +1248,12 @@ export async function fetchNpmPackageHandler(
         .replace(/\.git$/, "");
     }
   }
+  // npm metadata can still name a renamed GitHub org (get-convex)
+  if (repositoryUrl) repositoryUrl = rewriteRenamedGithubOrgs(repositoryUrl);
+  const homepageUrl =
+    typeof versionData.homepage === "string"
+      ? rewriteRenamedGithubOrgs(versionData.homepage)
+      : versionData.homepage;
 
   // Extract collaborators from maintainers
   const maintainers = versionData.maintainers ?? metadata.maintainers ?? [];
@@ -1267,7 +1273,7 @@ export async function fetchNpmPackageHandler(
     description: versionData.description || "No description available",
     installCommand: `npm install ${name}`,
     repositoryUrl,
-    homepageUrl: versionData.homepage,
+    homepageUrl,
     version: latestVersion,
     license: versionData.license || "Unknown",
     unpackedSize: versionData.dist?.unpackedSize || 0,
@@ -1521,7 +1527,7 @@ function validateSubmitInputs(args: any, isAdmin: boolean) {
   const componentName = args.componentName.trim();
   const shortDescription = args.shortDescription.trim();
   const longDescription = args.longDescription?.trim() || "";
-  const demoUrl = args.demoUrl.trim();
+  const demoUrl = rewriteRenamedGithubOrgs(args.demoUrl.trim());
 
   if (!componentName || !shortDescription || !demoUrl) {
     throw new ConvexError("Please fill in all required fields.");
@@ -1592,7 +1598,7 @@ function buildPackageInsertData(
   const longDescription =
     stripUnsafeHtml(validated.longDescription) || undefined;
   const readmeIncludedMarkdown = args.readmeIncludedMarkdown
-    ? stripUnsafeHtml(args.readmeIncludedMarkdown)
+    ? rewriteRenamedGithubOrgs(stripUnsafeHtml(args.readmeIncludedMarkdown))
     : undefined;
 
   let skillMd: string | undefined;
@@ -6956,6 +6962,11 @@ function buildSubmissionUpdates(args: any, pkg: any) {
   ] as const) {
     const value = updates[f];
     if (typeof value === "string") updates[f] = stripUnsafeHtml(value);
+  }
+  // Links to a renamed GitHub org (get-convex) point at the current org
+  for (const f of ["demoUrl", "readmeIncludedMarkdown"] as const) {
+    const value = updates[f];
+    if (typeof value === "string") updates[f] = rewriteRenamedGithubOrgs(value);
   }
 
   if (

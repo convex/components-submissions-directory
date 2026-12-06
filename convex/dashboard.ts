@@ -5,7 +5,7 @@ import { getAdminIdentity } from "./auth";
 // Oct 1, 2025 00:00:00 UTC
 const OCT_2025_EPOCH = new Date("2025-10-01T00:00:00Z").getTime();
 
-// Heuristic: package belongs to the get-convex team if its npm scope is
+// Heuristic: package belongs to the Convex team if its npm scope is
 // @convex-dev, or if it has a collaborator whose npm username is "convex"
 // or "get-convex", or it is convexVerified but NOT community-submitted.
 function isConvexTeamPackage(pkg: {

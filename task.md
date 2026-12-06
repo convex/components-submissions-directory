@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-06 04:56 UTC. Second pass of the GitHub org rename (get-convex to convex) is built and checked on dev (`third-hedgehog-429`), not deployed: old org links inside stored homepage, demo, resource link, SKILL.md and README content are rewritten by `orgRename:migrateConvexOrgContent` (27 dev packages changed, rerun 0), and npm refresh, README fetch, the SKILL.md builders and the submit and edit paths no longer write them. README project board links and Dashboard labels fixed. No public URL changed. 69 node tests, typechecks and the build pass. Needs a prod deploy and the prod migration. PRD: `prds/convex-org-rename-content-cleanup.md`.
+
 Session updates complete on 2026-12-06 02:53 UTC. The Convex Components Directory MCP is built and checked on dev (`third-hedgehog-429`), not deployed: a public, read only MCP server at `/components/mcp` with five tools (`search_components`, `get_component`, `get_install_guide`, `list_categories`, `compare_components`), off by default behind a new toggle in Admin > API, limited to 60 requests per minute per client and 600 overall, with no request logging. The footer For Agents list shows the URL only while the server is on. Typechecks, 66 node tests and the build pass. `bun.lockb` was not regenerated for the new `@convex-dev/rate-limiter` dependency. Needs a signed in check of the Admin toggle and the production test steps in `src/docs/mcp.md` (deploy Convex before the site). The `mcpEnabled` row was added as on in the dev deployment for testing. PRD: `prds/read-only-mcp-server.md`.
 
 Session updates complete on 2026-12-06 01:05 UTC. Agent discovery phase 1 is built and checked locally and on dev (`third-hedgehog-429`), not deployed: `/components` and category pages carry their component list in the HTML, `/components/llms.txt` is a short index with the full list at `/components/llms-full.txt`, new `/components/components.json`, YAML frontmatter and canonical `Link` headers on component markdown, `<link rel="alternate">` on every page, and `/components/<slug>.md` redirects to the component's markdown. No existing URL changes. Deployed to production and verified with `curl` on 2026-12-06 02:14 UTC.
@@ -101,6 +103,16 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - [x] Import existing history on dev twice; the second run adds nothing (2026-10-28 00:30 UTC via `userActivity:_backfillBatch`: 43 rows, 19 submitted, 23 admin replies, 1 user reply; rerun stayed at 43. The 29 seeded packages with no submitter email get no submitted row, by design)
   - [ ] Prod: `npx convex deploy`, Netlify deploy, then Import existing history on prod
 
+- [ ] Convex org rename: stored content cleanup (PRD: `prds/convex-org-rename-content-cleanup.md`)
+  - [x] 2026-12-06 04:56 UTC `rewriteRenamedGithubOrgs` in `shared/repoUrl.ts` with tests. `tests/repo-url.test.ts`. Verified: `node --test tests/*.test.ts` (69 pass)
+  - [x] 2026-12-06 04:56 UTC Write paths: npm refresh, fetched README, SKILL.md builders, resource links, submit and edit. `convex/packages.ts`, `convex/seoContent.ts`, `convex/seoContentDb.ts`, `shared/buildSkillMd.ts`. Verified: `npx tsc -p convex --noEmit`, `npx tsc -b`, `npm run build`
+  - [x] 2026-12-06 04:56 UTC `orgRename:migrateConvexOrgContent` with dry run. `convex/orgRename.ts`. Verified on dev (`third-hedgehog-429`): dry run and real run both reported 27 packages (`homepageUrl` 25, `seoResourceLinks` 9, `skillMd` 7, `readmeIncludedMarkdown` 6, `demoUrl` 2); rerun changed 0; a read only scan of `packages` and `categories` found no old org links; the official category slug is still `get-convex`
+  - [x] 2026-12-06 04:56 UTC README project board links, Dashboard labels, comments. `README.md`, `src/pages/Dashboard.tsx`, `convex/schema.ts`, `convex/readmeAutoUpdate.ts`, `convex/dashboard.ts`. Verified: `github.com/orgs/convex/projects/1/views/1` returns 200, `npx tsc -b`
+  - [x] 2026-12-06 04:56 UTC Dev endpoints `/api/get-convex-llms.txt`, `/api/get-convex-markdown`, `/api/markdown-index`, `/api/llms.txt`, `/api/components.json` return 200 with 0 old org links
+  - [ ] Signed in look at `/components/submissions/dashboard` for the "Convex team" labels (not opened in a browser)
+  - [ ] Prod: `npx convex deploy`, then `npx convex run --prod orgRename:migrateConvexOrgContent '{"dryRun":true}'`, then `'{"dryRun":false}'`, then again and expect 0
+  - [ ] Prod: page sweep finds 0 component pages with `github.com/get-convex`; `get-convex.md`, `get-convex-llms.txt` and `categories/get-convex` return 200
+
 - [ ] Convex GitHub org rename, get-convex to convex (PRD: `prds/convex-github-org-rename.md`)
   - [x] Git remote switched to `convex/components-submissions-directory` (2026-10-16 07:08 UTC)
   - [x] Convex MCP restarted from this window, status shows this app's deployments (2026-10-16 07:08 UTC)
@@ -108,10 +120,10 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - [x] Avatar alias, detail page author link, search alias, dead org links, copy (2026-10-16 07:15 UTC)
   - [x] `convex/orgRename.ts` migration on dev: 24 repo URLs, 11 authors and avatars, category description; rerun changed nothing (2026-10-16 07:18 UTC)
   - [x] App and `convex/` typechecks and `vite build` pass; dev official markdown header links `github.com/convex` (2026-10-16 07:19 UTC)
-  - [ ] Commit and push (waiting on approval)
-  - [ ] Prod: `npx convex deploy`, then `npx convex run --prod orgRename:migrateConvexOrgRename '{"dryRun":true}'` (expect 27 repo URLs, 28 authors and avatars), then `'{"dryRun":false}'`
-  - [ ] Netlify deploy from the push; confirm the site still tracks the renamed repo
-  - [ ] Prod curl: `get-convex.md`, `get-convex-llms.txt`, `categories/get-convex`, `llms.txt`, `components.md`, `/components/agent`, `/components/agent/agent.md`, `/components/agent/SKILL.md` return 200 and show `github.com/convex/`
+  - [x] Commit and push (correction 2026-12-06 04:56 UTC: the rename code is in `HEAD`; this box was left open)
+  - [x] Prod: `npx convex deploy`, then `npx convex run --prod orgRename:migrateConvexOrgRename '{"dryRun":true}'` (expect 27 repo URLs, 28 authors and avatars), then `'{"dryRun":false}'` (2026-10-16 07:35 UTC per the PRD; correction 2026-12-06 04:56 UTC: this box was left open)
+  - [x] Netlify deploy from the push; confirm the site still tracks the renamed repo (correction 2026-12-06 04:56 UTC: production has shipped later releases from this repo)
+  - [x] Prod curl: `get-convex.md`, `get-convex-llms.txt`, `categories/get-convex`, `llms.txt`, `components.md`, `/components/agent`, `/components/agent/agent.md`, `/components/agent/SKILL.md` return 200 and show `github.com/convex/` (rechecked 2026-12-06 04:35 UTC: all 200, index files show 0 old org links. Old links inside stored content are tracked in the entry above)
 
 - [ ] Fury style badge: deploy Convex to prod (`npx convex deploy`), then open `https://www.convex.dev/components/badge/<slug>` for an approved component and check it matches the npm badge above it in the README. GitHub caches README images, so live READMEs can take a few minutes to update.
 

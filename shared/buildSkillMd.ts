@@ -2,7 +2,7 @@
 // Shared between seoContent.ts (action, "use node") and packages.ts / seoContentDb.ts (mutations).
 
 import { normalizeMarkdown } from "./normalizeMarkdown";
-import { repoHostLabel } from "./repoUrl";
+import { repoHostLabel, rewriteRenamedGithubOrgs } from "./repoUrl";
 
 export interface SkillMdContentInput {
   description: string;
@@ -100,5 +100,6 @@ export function buildSkillMdFromContent(
   }
   lines.push("- [Convex documentation](https://docs.convex.dev)");
 
-  return lines.join("\n");
+  // Stored repo, demo and content links may still name a renamed GitHub org
+  return rewriteRenamedGithubOrgs(lines.join("\n"));
 }

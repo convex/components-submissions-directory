@@ -18,7 +18,12 @@ import {
 import { buildSkillMdFromContent } from "../shared/buildSkillMd";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { stripUnsafeHtml } from "../shared/sanitizeMarkdown";
-import { parseRepoUrl, repoHostLabel, type ParsedRepoUrl } from "../shared/repoUrl";
+import {
+  parseRepoUrl,
+  repoHostLabel,
+  rewriteRenamedGithubOrgs,
+  type ParsedRepoUrl,
+} from "../shared/repoUrl";
 import { fetchGitLabFile } from "./gitlabApi";
 
 // Helper to call AI provider with unified interface
@@ -526,7 +531,8 @@ function buildSkillMd(pkg: any, seoContent: SeoContentResponse): string {
   }
   lines.push("- [Convex documentation](https://docs.convex.dev)");
 
-  return lines.join("\n");
+  // Stored repo, demo and content links may still name a renamed GitHub org
+  return rewriteRenamedGithubOrgs(lines.join("\n"));
 }
 
 // Internal action: Generate SEO content for a package using configured AI provider
@@ -747,7 +753,11 @@ function buildResourceLinks(
     }
   }
 
-  return links;
+  // Stored and AI suggested links may still name a renamed GitHub org
+  return links.map((link) => ({
+    ...link,
+    url: rewriteRenamedGithubOrgs(link.url),
+  }));
 }
 
 // ============ V2: COMPONENT DIRECTORY CONTENT GENERATION ============
@@ -766,7 +776,17 @@ interface ContentGenerationResponse {
 // sanitizeReadme removes all HTML comments, so running it first would delete the markers.
 // The repo owner controls this markdown, so script-capable HTML is stripped
 // from both results (the detail page sanitizes again when it renders).
+// Links to a renamed GitHub org are pointed at the current org here, so the
+// stored README and every later fetch compare equal in _updateReadmeOnly.
 function extractReadmeIncludeBlock(
+  rawReadmeContent: string
+): { markdown: string; source: "markers" | "full" } | null {
+  const block = extractRawReadmeIncludeBlock(rawReadmeContent);
+  if (!block) return null;
+  return { ...block, markdown: rewriteRenamedGithubOrgs(block.markdown) };
+}
+
+function extractRawReadmeIncludeBlock(
   rawReadmeContent: string
 ): { markdown: string; source: "markers" | "full" } | null {
   if (!rawReadmeContent) return null;

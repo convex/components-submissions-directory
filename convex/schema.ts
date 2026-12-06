@@ -682,7 +682,7 @@ const applicationTables = {
     // Whether this category is shown in dropdowns and on the directory
     enabled: v.boolean(),
     // When set, membership is computed by rule instead of the package `category` field.
-    // "official" = repo in the get-convex GitHub org or an @convex-dev npm package.
+    // "official" = repo in the convex GitHub org (formerly get-convex) or an @convex-dev npm package.
     derivedFrom: v.optional(v.literal("official")),
     // "curated" = membership is hand-picked by admins via the categoryMemberships
     // join table instead of the package `category` field. Components keep their

@@ -1,5 +1,5 @@
 // Scheduled README auto-update for official Convex team components
-// (get-convex GitHub org / @convex-dev npm scope) plus the readmeUpdateLogs
+// (convex GitHub org, formerly get-convex / @convex-dev npm scope) plus the readmeUpdateLogs
 // audit trail browsed from the admin Logs tab.
 //
 // An hourly cron calls scheduledOfficialReadmeUpdate. Convex crons cannot

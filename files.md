@@ -638,7 +638,7 @@ Pure builders for review outcome messages. `buildRejectionMessage` lists blockin
 
 ### `shared/repoUrl.ts`
 
-Single provider aware repository URL parser used by both the browser and the Convex runtime (URL API only, no Node). `parseRepoUrl` returns `{ provider: "github" | "gitlab", host, owner, repo, projectPath, ref?, dir, webUrl }` or `null`, accepting https, http, `www.`, `git+https://`, `git@host:` ssh, trailing `.git`, trailing slash, `#fragment`, GitHub `/tree/<ref>/<dir>` and `/blob/<ref>/<file>`, GitLab `/-/tree/<ref>/<dir>` and `/-/blob/<ref>/<file>`, and GitLab nested groups (project path is everything before `/-/`). Lookalike hosts (`notgithub.com`, `github.com.evil.com`) are rejected. Also exports `isSupportedRepoUrl`, `providerLabel` ("GitHub" | "GitLab"), `repoHostLabel(url)` for UI copy, and URL builders `repoBlobUrl`, `repoRawUrl` (`raw.githubusercontent.com` or `/-/raw/`), `repoIssuesUrl` (`/issues` or `/-/issues`), and `repoOwnerUrl`. Replaced six duplicated GitHub regexes across `packages.ts`, `seoContent.ts`, `http.ts`, `markdownLinks.ts`, and the submit pages. `convex/githubIssues.ts` keeps its own GitHub only gate so write flows never reach GitLab. GitHub owners pass through `GITHUB_OWNER_RENAMES` (`get-convex` to `convex`), so `parseRepoUrl` always returns the current org; `canonicalGithubOwner` and `githubOwnerAliases` (for search) are exported too.
+Single provider aware repository URL parser used by both the browser and the Convex runtime (URL API only, no Node). `parseRepoUrl` returns `{ provider: "github" | "gitlab", host, owner, repo, projectPath, ref?, dir, webUrl }` or `null`, accepting https, http, `www.`, `git+https://`, `git@host:` ssh, trailing `.git`, trailing slash, `#fragment`, GitHub `/tree/<ref>/<dir>` and `/blob/<ref>/<file>`, GitLab `/-/tree/<ref>/<dir>` and `/-/blob/<ref>/<file>`, and GitLab nested groups (project path is everything before `/-/`). Lookalike hosts (`notgithub.com`, `github.com.evil.com`) are rejected. Also exports `isSupportedRepoUrl`, `providerLabel` ("GitHub" | "GitLab"), `repoHostLabel(url)` for UI copy, and URL builders `repoBlobUrl`, `repoRawUrl` (`raw.githubusercontent.com` or `/-/raw/`), `repoIssuesUrl` (`/issues` or `/-/issues`), and `repoOwnerUrl`. Replaced six duplicated GitHub regexes across `packages.ts`, `seoContent.ts`, `http.ts`, `markdownLinks.ts`, and the submit pages. `convex/githubIssues.ts` keeps its own GitHub only gate so write flows never reach GitLab. GitHub owners pass through `GITHUB_OWNER_RENAMES` (`get-convex` to `convex`), so `parseRepoUrl` always returns the current org; `canonicalGithubOwner`, `githubOwnerAliases` (for search), and `rewriteRenamedGithubOrgs(text)` (used where npm data, READMEs, SKILL.md and resource links are saved) are exported too.
 
 ### `shared/componentName.ts`
 
@@ -650,7 +650,7 @@ Shared security quarantine copy, `buildSocketNpmUrl`, `buildComponentDirectoryUr
 
 ### `convex/orgRename.ts`
 
-One-off internal migration `migrateConvexOrgRename({ dryRun })` for the GitHub org rename. Rewrites `repositoryUrl` (`github.com/convex/` to `github.com/convex/`), `authorUsername` and `authorAvatar` on packages, and the official category description. Slugs and public URLs are untouched. Running it again changes nothing. Run with `npx convex run orgRename:migrateConvexOrgRename '{"dryRun":true}'` (add `--prod` for production).
+One-off internal migration `migrateConvexOrgRename({ dryRun })` for the GitHub org rename. Rewrites `repositoryUrl` (`github.com/get-convex/` to `github.com/convex/`), `authorUsername` and `authorAvatar` on packages, and the official category description. Slugs and public URLs are untouched. Running it again changes nothing. Run with `npx convex run orgRename:migrateConvexOrgRename '{"dryRun":true}'` (add `--prod` for production). A second pass, `migrateConvexOrgContent({ dryRun })`, rewrites old org links inside every stored package string (homepage, demo, resource links, SKILL.md, README) in batches of 10 through `_migrateConvexOrgContentBatch`; it also changes nothing on a second run.
 
 ### `shared/officialComponents.ts`
 
@@ -993,6 +993,10 @@ Production build output directory.
 NPM package dependencies. Not tracked in git.
 
 ## Development Files
+
+### `tests/repo-url.test.ts`
+
+Node test for `rewriteRenamedGithubOrgs` in `shared/repoUrl.ts`: old org repo, org, avatar, raw, API and ssh links are rewritten, and look-alike owners, site paths with the `get-convex` slug and `@convex-dev` npm names are left alone.
 
 ### `tests/mcp-server.test.ts`
 

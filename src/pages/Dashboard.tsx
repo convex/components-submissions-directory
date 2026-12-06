@@ -143,7 +143,7 @@ function buildExportRows(
     name: pkg.componentName || pkg.name,
     componentName: pkg.componentName && pkg.componentName !== pkg.name ? pkg.name : "",
     author: resolveAuthorFn(pkg),
-    type: isTeamFn(pkg) ? "get-convex" : "Community",
+    type: isTeamFn(pkg) ? "Convex team" : "Community",
     submittedAt: formatDate(pkg.submittedAt || pkg._creationTime),
     weeklyDownloads: pkg.weeklyDownloads ?? 0,
     allTimeDownloads: pkg.allTimeDownloads ?? 0,
@@ -281,7 +281,7 @@ function AuthorRow({
       <td className="py-2 px-3">
         {isConvexTeam ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 bg-blue-50 rounded-full px-2 py-0.5">
-            <ShieldCheck size={12} weight="fill" /> get-convex
+            <ShieldCheck size={12} weight="fill" /> Convex team
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 rounded-full px-2 py-0.5">
@@ -321,7 +321,7 @@ function MonthBar({
           <div
             className="h-full bg-blue-400"
             style={{ width: `${teamPct}%` }}
-            title={`get-convex: ${convexTeamCount}`}
+            title={`Convex team: ${convexTeamCount}`}
           />
           <div
             className="h-full bg-green-400"
@@ -760,13 +760,13 @@ export default function Dashboard() {
                   sublabel={`${communityApprovalStats.other} in review/pending`}
                 />
                 <StatCard
-                  label="get-convex"
+                  label="Convex team"
                   value={stats.convexTeam}
                   icon={<ShieldCheck size={14} />}
                   sublabel={`${formatNumber(stats.convexTeamDownloads)} wk downloads`}
                 />
                 <StatCard
-                  label="get-convex Oct 25+"
+                  label="Convex team Oct 25+"
                   value={stats.convexTeamSinceOct2025}
                   icon={<CalendarCheck size={14} />}
                   sublabel="Since October 2025"
@@ -828,7 +828,7 @@ export default function Dashboard() {
                   >
                     <option value="all">All</option>
                     <option value="community">Community</option>
-                    <option value="convex-team">get-convex</option>
+                    <option value="convex-team">Convex team</option>
                   </select>
                 </div>
 
@@ -1109,7 +1109,7 @@ export default function Dashboard() {
                             <td className="py-2 px-3">
                               {isTeam ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 bg-blue-50 rounded-full px-2 py-0.5">
-                                  <ShieldCheck size={10} weight="fill" /> get-convex
+                                  <ShieldCheck size={10} weight="fill" /> Convex team
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 rounded-full px-2 py-0.5">
@@ -1219,7 +1219,7 @@ export default function Dashboard() {
                 <div className="px-4 py-3 border-b border-border flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-text-primary">Components by Month</h2>
                   <div className="flex items-center gap-3 text-xs text-text-secondary">
-                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-blue-400" /> get-convex</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-blue-400" /> Convex team</span>
                     <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-green-400" /> Community</span>
                   </div>
                 </div>

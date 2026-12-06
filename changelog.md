@@ -108,6 +108,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Component pages, markdown, SKILL.md and llms.txt no longer print links to the old `get-convex` GitHub org (2026-12-06 04:56 UTC). Built and checked on dev, not deployed.
+  - The first rename pass fixed repo URLs, authors and avatars. Homepage, demo and resource links, generated SKILL.md files and stored READMEs still carried `github.com/get-convex/...` on 45 of 220 production component pages. The links redirect on GitHub, so nothing was broken.
+  - New migration `orgRename:migrateConvexOrgContent` rewrites every stored package string to `github.com/convex`. It has a dry run, works in batches of 10 and changes nothing on a second run. On dev it changed 27 packages.
+  - npm refresh, README fetch (including the hourly README update), the SKILL.md builders, resource links and the submit and edit forms now rewrite old org links as they save, so npm metadata and READMEs that still say `get-convex` can't bring them back.
+  - README: both project board links pointed at `github.com/orgs/get-convex/projects/1`, which is a 404. They now point at `github.com/orgs/convex/projects/1`.
+  - Submissions dashboard: the `get-convex` labels, filter option and export type now read "Convex team".
+  - No public URL changed. `/components/categories/get-convex`, `/components/get-convex.md` and `/components/get-convex-llms.txt` stay. Other owners that only start with the old name, and `@convex-dev` npm names, are not touched.
+  - Files: `shared/repoUrl.ts`, `shared/buildSkillMd.ts`, `convex/orgRename.ts`, `convex/packages.ts`, `convex/seoContent.ts`, `convex/seoContentDb.ts`, `src/pages/Dashboard.tsx`, `README.md`, `tests/repo-url.test.ts` (new)
+
 - `http://localhost:5173/components` (no trailing slash) 404'd in local dev because Vite's `base` is `/components/`, so the logo and every link to the directory root broke locally (2026-12-06 01:52 UTC). A dev-only `devDirectoryRoot` plugin in `vite.config.ts` now redirects it to `/components/`, keeping the query string. Production is unaffected.
 - `/api/components/info` advertised `https://www.convex.dev/components.md`, which is a 404 (2026-12-06 01:05 UTC). It now lists `/components/components.md`, `llms-full.txt` and `components.json`.
 

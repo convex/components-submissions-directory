@@ -46,6 +46,28 @@ export function githubOwnerAliases(owner: string): Array<string> {
   return [current, ...former];
 }
 
+// A renamed owner right after a GitHub host. The lookbehind keeps hosts such
+// as notgithub.com out, and the lookahead keeps longer owners (get-convex-fans)
+// out. Site paths like /components/get-convex.md never match: no GitHub host.
+const RENAMED_OWNER_PATTERN = new RegExp(
+  "(?<![\\w-])(" +
+    "github\\.com[/:](?:orgs/)?" +
+    "|raw\\.githubusercontent\\.com/" +
+    "|api\\.github\\.com/(?:repos|users|orgs)/" +
+    ")(" +
+    Object.keys(GITHUB_OWNER_RENAMES).join("|") +
+    ")(?![A-Za-z0-9-])",
+  "gi",
+);
+
+/** Point GitHub links for renamed orgs at the current org. The rest of each URL is kept. */
+export function rewriteRenamedGithubOrgs(text: string): string {
+  return text.replace(
+    RENAMED_OWNER_PATTERN,
+    (_match, prefix: string, owner: string) => prefix + canonicalGithubOwner(owner),
+  );
+}
+
 function hostFor(hostname: string): RepoHost | null {
   const lower = hostname.toLowerCase();
   if (lower === "github.com" || lower === "www.github.com") return "github.com";
