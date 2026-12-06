@@ -166,11 +166,10 @@ export function hasAiInstallSupport(component: ComponentData): boolean {
 }
 
 /**
- * Temporary direct MCP endpoint fallback.
- * Public host routing still serves SPA HTML for MCP paths, so installs must
- * point directly at the verified working Convex HTTP action endpoint.
+ * Public URL of the Convex Components Directory MCP server
+ * (netlify/_redirects proxies it to the Convex HTTP action).
  */
-const MCP_PROTOCOL_URL = "https://giant-grouse-674.convex.site/api/mcp/protocol";
+const MCP_PROTOCOL_URL = "https://www.convex.dev/components/mcp";
 const MCP_SERVER_NAME = "convex-components-directory";
 
 /**

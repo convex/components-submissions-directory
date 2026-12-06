@@ -6,6 +6,7 @@
 
 import type { McpUniversalPrompt } from "../../shared/mcpTypes";
 import { buildComponentClientUrls } from "../../shared/componentUrls";
+import { MCP_SERVER_NAME } from "../../shared/mcpServer";
 
 /**
  * Component data for prompt generation
@@ -291,4 +292,18 @@ export function generateSkillInstallPrompt(
   );
 
   return parts.join("\n");
+}
+
+/**
+ * Prompt for agents that have the Convex Components Directory MCP server added.
+ * Names the server and tool so any MCP client can run it as written.
+ */
+export function generateMcpPrompt(component: PromptComponentData): string {
+  if (!component.slug) return "";
+  return [
+    `Use the ${MCP_SERVER_NAME} MCP server.`,
+    `Call get_install_guide for "${component.slug}".`,
+    `Then set up ${component.name} in this project`,
+    "and list the environment variables I need to add.",
+  ].join("\n");
 }

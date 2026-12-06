@@ -20,6 +20,13 @@
 # Components REST API
 /api/components/*       https://giant-grouse-674.convex.site/api/components/:splat     200!
 
+# Convex Components Directory MCP server (read-only, see convex/http.ts).
+# /components/mcp is the public URL; /components/api/mcp is an alias.
+# og-meta skips both paths (excludedPath in netlify.toml) so these fire.
+# Exact paths only: component slugs such as mcp-foo are unaffected.
+/components/mcp         https://giant-grouse-674.convex.site/api/mcp/protocol         200!
+/components/api/mcp     https://giant-grouse-674.convex.site/api/mcp/protocol         200!
+
 # Build files that don't exist (an old chunk asked for by a tab left open
 # across a deploy) get a 404 instead of the SPA's index.html with the
 # immutable assets cache header, so the import fails fast and the chunk

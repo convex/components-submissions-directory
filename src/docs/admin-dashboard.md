@@ -117,6 +117,10 @@ The API tab provides REST API management:
 - **Access grants list** - View all users with API access
 - **Analytics dashboard** - 24h and 7d request counts, endpoint breakdown, and recent requests table
 
+It also holds the switch for the MCP server:
+
+- **Convex Components Directory MCP** - Turns the public, read only MCP server at `/components/mcp` on or off (defaults to off). When off, the server returns 503 and its URL is removed from the site footer. This toggle is separate from the REST API toggle. MCP requests are rate limited and are not logged, so they do not appear in the analytics dashboard. See the [MCP documentation](/components/documentation/mcp) for how it works and how to test it
+
 ## Stats overview
 
 At the top of the page:

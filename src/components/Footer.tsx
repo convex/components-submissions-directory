@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
 import { useDirectoryCategories } from "../lib/categories";
 import {
@@ -131,8 +133,12 @@ const currentYear = new Date().getUTCFullYear();
 
 export default function Footer() {
   const directoryCategories = useDirectoryCategories();
-  // Wire adminSettings.mcpEnabled here once the Read-Only MCP Endpoint Plan ships.
-  const agentEndpoints = getVisibleAgentEndpoints({ mcpEnabled: false });
+  // The MCP server URL is listed only while an admin has the server on.
+  // Hidden while loading, so it never flashes in and out.
+  const mcpAccess = useQuery(api.packages.getMcpAccess);
+  const agentEndpoints = getVisibleAgentEndpoints({
+    mcpEnabled: mcpAccess?.enabled ?? false,
+  });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 

@@ -256,6 +256,7 @@ Scheduled cron jobs for background tasks:
 - `cleanup-marked-for-deletion`: Daily at 2 AM UTC, permanently deletes packages past the waiting period (configurable via admin settings)
 - `official-readme-auto-update`: Hourly at :30, calls `internal.readmeAutoUpdate.scheduledOfficialReadmeUpdate`; the handler itself enforces the admin toggle and the configured interval (hour / day / 3 days / week / month), so the schedule setting works without redeploying crons
 - `github-reply-sync`: Every 2 minutes, calls `internal.githubReplySync.pollNotifications`; the handler bails when the `githubReplySyncEnabled` admin toggle is off or GitHub's stored `X-Poll-Interval` has not elapsed, and idle polls return 304 for free
+- `purge-mcp-rate-limit-rows`: Hourly at :45, calls `internal.mcp._purgeRateLimits` to delete MCP rate limit counters older than an hour
 
 ### `convex/downloadsGrowth.ts`
 
@@ -413,11 +414,11 @@ Main HTTP router with all API endpoints. Defines:
 - `/api/get-convex-llms.txt` and `/api/get-convex-markdown` endpoints serving the same formats filtered to official Convex team components (`isOfficialPackage`: `github.com/convex/` repo or `@convex-dev/` npm scope); back the `/components/get-convex-llms.txt` and `/components/get-convex.md` aliases. Shared `buildLlmsTxtBody`/`buildMarkdownIndexBody` builders generate both the full and official lists; each entry carries a `- Version:` line from `packages.version` and both headers open with a one-line agent instruction (`AGENT_INSTRUCTION_LINE`) to fetch a component's SKILL.md before writing code. Per-component markdown and llms.txt outputs include the same instruction pointing at the skill URL when a public skill exists
 - `/api/component-llms?slug=<slug>` endpoint serving llms.txt format for a single component
 
-MCP endpoints temporarily disabled (commented out) while public host routing is being debugged:
-- `/api/mcp/search`, `/api/mcp/component`, `/api/mcp/install-command`, `/api/mcp/docs`, `/api/mcp/info`
-- `/api/mcp/protocol` (JSON-RPC 2.0 handler)
-- `/api/mcp/cursor-install`, `/api/mcp/cursor-install-component`
-- Code preserved for easy re-enablement when routing is fixed
+MCP server (the Convex Components Directory MCP, public at `/components/mcp`):
+- `/api/mcp/protocol` (POST): MCP requests. Checks the `Origin` header shape and a 16 KB body cap, runs `internal.mcp._gate` (admin toggle and rate limits: 503 when off, 429 with `Retry-After` when limited, also 429 when a burst makes the gate's writes collide), then hands the body and MCP headers to `handleMcpPost` in `shared/mcpServer.ts`. `mcpDataSource` supplies the data with one internal query per call and applies the same public rules as `/api/markdown` (`isPublicPackage`, `isSecurityHiddenPublicPackage`, `hasPublicSkill`). `mcpClientKey` builds the rate limit key: a salted (`MCP_RATE_LIMIT_SALT`) daily SHA-256 of the connecting IP plus the proxy address headers in `MCP_CLIENT_ADDRESS_HEADERS`. Nothing is logged.
+- `/api/mcp/protocol` (GET): a description of the server, Markdown by default and JSON with `?format=json` or `Accept: application/json`. 405 for `Accept: text/event-stream`. 503 when off.
+- `/api/mcp/protocol` (OPTIONS, DELETE): CORS preflight and 405.
+- The older `/api/mcp/search`, `/component`, `/install-command`, `/docs`, `/info` and `/cursor-install` routes are gone and not coming back; the MCP tools cover them.
 
 Preflight check endpoint (auth token optional):
 - `/api/directory-page` (GET): `?sortBy=` and optional `?category=`. Returns the directory or category page's catalog data in one response (`components`, `categories`, `featured`, `downloadsDisplay`, `listViewSettings`, `categoryData`), read in a single transaction by `directoryPage._getDirectoryPageData` and encoded with `convexToJson`. A plain GET skips the CORS preflight that `/api/query` needs, so `index.html` can start it before the app loads.
@@ -425,7 +426,11 @@ Preflight check endpoint (auth token optional):
 
 ### `convex/convex.config.ts`
 
-**Note:** This file was deleted during a previous auth migration and is no longer needed with the current WorkOS setup.
+Convex app definition. Mounts `@convex-dev/rate-limiter` under the name `mcpRateLimiter`, used only by the MCP server's rate limits (`convex/mcp.ts`). Its own mount name keeps its tables separate, so the hourly purge clears MCP counters and nothing else.
+
+### `convex/mcp.ts`
+
+Access gate for the Convex Components Directory MCP server. `_gate` (internal mutation) runs before every MCP POST: it reads the `mcpEnabled` admin setting, then applies the per client limit (60 per minute) and the global limit (600 per minute, 10 shards) in one transaction, returning `ok`, `disabled` or `limited` with a retry time. No rate limit rows are written while the server is off. `_isEnabled` (internal query) is the toggle read for GET. `_purgeRateLimits` (internal mutation, hourly cron) deletes counters older than an hour, because the rate limiter component never deletes its own rows.
 
 ### `convex/tsconfig.json`
 
@@ -709,7 +714,7 @@ Markdown documentation files for the admin documentation system:
 - `admin-activity.md` - Activity tab (logged events, filters, search, import existing history, retention)
 - `admin-users.md` - Users tab (search, detail, kick, deactivate, ban, reactivate, submission handling, enforcement)
 - `admin-notes.md` - Notes and comments system (message lifecycle, sending a message as a GitHub issue, one open issue per package, replies mirrored back from GitHub)
-- `mcp.md` - MCP (Model Context Protocol) endpoints, tools, Cursor integration, agent install features, and Components REST API reference
+- `mcp.md` - The Convex Components Directory MCP server: the admin toggle, tools, safety, privacy, setup, client configs, step by step test instructions and troubleshooting
 - `api-endpoints.md` - Public API endpoints (REST API, llms.txt, markdown, badge SVG, preflight, Netlify aliases)
 - `badges.md` - README badge endpoint, usage, colors, and analytics
 - `updating-docs.md` - How to add, edit, and register new documentation pages
@@ -852,7 +857,7 @@ Admin editor for directory-specific fields: slug, category, tags, descriptions, 
 
 ### `src/components/AgentInstallSection.tsx`
 
-"Use with agents and CLI" section for ComponentDetail page. Rendered by `ComponentDetail.tsx` only for `in_review` and `approved` review states. Shows single copy prompt optimized for AI agents (Claude style) using the shared Diffs-based `CodeBlock` renderer, plus an agent-friendly summary with install command, setup steps, and verification checklist. When the component has a generated SKILL.md (and it is not hidden via `hideSeoAndSkillContentOnDetailPage`), renders a Skill block with a Copy skill button for the raw markdown, a View SKILL.md link to the stable `/components/<slug>/SKILL.md` URL, and an install skill agent prompt labeled "Paste this prompt into any agent" (`generateSkillInstallPrompt`). Multi-platform MCP install section (Cursor, Claude Desktop, ChatGPT tabs) and MCP ready badge are temporarily commented out while public host MCP routing is being debugged. Code preserved for easy re-enablement. Respects feature flags (VITE_AGENT_INSTALL_ENABLED, VITE_MCP_BADGES_ENABLED, VITE_MCP_ENABLED) for controlled rollout.
+"Use with agents and CLI" section for ComponentDetail page. Rendered by `ComponentDetail.tsx` only for `in_review` and `approved` review states. Shows single copy prompt optimized for AI agents (Claude style) using the shared Diffs-based `CodeBlock` renderer, plus an agent-friendly summary with install command, setup steps, and verification checklist. When the component has a generated SKILL.md (and it is not hidden via `hideSeoAndSkillContentOnDetailPage`), renders a Skill block with a Copy skill button for the raw markdown, a View SKILL.md link to the stable `/components/<slug>/SKILL.md` URL, and an install skill agent prompt labeled "Paste this prompt into any agent" (`generateSkillInstallPrompt`). While the MCP server is on (`packages.getMcpAccess`), the section starts with an MCP block: the server URL with Copy URL, then a per component prompt from `generateMcpPrompt`. The block is client neutral and is not rendered when the server is off.
 
 ### `src/lib/convexHttp.ts`
 
@@ -868,7 +873,7 @@ Image URL helpers for public pages. `thumbnailImageProps(url, sizing)` turns a C
 
 ### `src/lib/agentEndpoints.ts`
 
-Typed config for the global machine-readable directory endpoints shown in the footer For Agents section: `llms.txt`, `llms-full.txt`, `components.json`, `components.md`, `get-convex-llms.txt` and `get-convex.md`. `AGENT_DISCOVERY_PHASE_1_ENABLED` (on since 2026-12-06) adds `llms-full.txt` and `components.json`; `MCP_SERVER_ENDPOINT` stays hidden until MCP ships. `getVisibleAgentEndpoints` returns the list to render.
+Typed config for the global machine-readable directory endpoints shown in the footer For Agents section: `llms.txt`, `llms-full.txt`, `components.json`, `components.md`, `get-convex-llms.txt` and `get-convex.md`. `AGENT_DISCOVERY_PHASE_1_ENABLED` (on since 2026-12-06) adds `llms-full.txt` and `components.json`; `MCP_SERVER_ENDPOINT` (`/components/mcp`) is added only when the caller passes `mcpEnabled: true`, which the footer does from `packages.getMcpAccess`. `getVisibleAgentEndpoints` returns the list to render.
 
 ### `src/lib/categories.ts`
 
@@ -908,7 +913,7 @@ Utility functions including `cn` for Tailwind class merging.
 
 ### `src/lib/mcpProfile.ts`
 
-MCP profile builder utilities. Builds MCP-compatible component profiles from package data for agent consumption. Uses `MCP_PROTOCOL_URL` so MCP install configs point to the verified working direct endpoint (`https://giant-grouse-674.convex.site/api/mcp/protocol`). All platform configs use direct URL-based Streamable HTTP transport (no npm package dependency). Includes:
+MCP profile builder utilities. Builds MCP-compatible component profiles from package data for agent consumption. Uses `MCP_PROTOCOL_URL`, the public MCP server URL (`https://www.convex.dev/components/mcp`). Only the commented out install block in `AgentInstallSection.tsx` reads these configs today. All platform configs use direct URL-based Streamable HTTP transport (no npm package dependency). Includes:
 - `buildMcpProfile`: Builds full MCP component profile for agent consumption
 - `buildMcpSearchResult`: Builds lightweight search result items
 - `isMcpReady`/`hasAiInstallSupport`: Badge readiness checks
@@ -917,13 +922,11 @@ MCP profile builder utilities. Builds MCP-compatible component profiles from pac
 - `generateClaudeDesktopConfig`: Generates Claude Desktop JSON config with url-based mcpServers wrapper
 - `generateChatGPTConnectorConfig`: Generates ChatGPT custom connector URL with Developer mode setup steps
 - `CLAUDE_DESKTOP_CONFIG_PATHS`: macOS and Windows config file paths
-- `getMcpProtocolEndpoint`/`getCursorInstallApiUrl`: URL helpers for MCP endpoints using the temporary direct Convex fallback
-
-Session note (2026-03-06): Until public host MCP routing is fully active, direct endpoint `https://giant-grouse-674.convex.site/api/mcp/protocol` is the verified working fallback for MCP clients.
+- `getMcpProtocolEndpoint`/`getCursorInstallApiUrl`: URL helpers for the MCP endpoint
 
 ### `src/lib/promptComposer.ts`
 
-Universal prompt composer for AI agent installation. Generates Cursor, Claude, and manual safety prompts per-component using layered sources (SEO content, then fallback to basic fields). Returns metadata about source fields used and whether fallback was needed. Claude and universal prompts include a `- Skill: <skillUrl>` documentation line when the component has a generated SKILL.md. Also exports `getSkillFolderName` (kebab folder name matching the SKILL.md frontmatter name) and `generateSkillInstallPrompt` (agent prompt that fetches the skill URL and saves it into the correct skills folder per harness), used by the Skill block in `AgentInstallSection.tsx`.
+Universal prompt composer for AI agent installation. Generates Cursor, Claude, and manual safety prompts per-component using layered sources (SEO content, then fallback to basic fields). Returns metadata about source fields used and whether fallback was needed. Claude and universal prompts include a `- Skill: <skillUrl>` documentation line when the component has a generated SKILL.md. Also exports `getSkillFolderName` (kebab folder name matching the SKILL.md frontmatter name) and `generateSkillInstallPrompt` (agent prompt that fetches the skill URL and saves it into the correct skills folder per harness), used by the Skill block in `AgentInstallSection.tsx`. `generateMcpPrompt` builds the prompt for the MCP block (names the server and calls `get_install_guide` for the slug).
 
 ### `src/lib/metadataScoring.ts`
 
@@ -944,6 +947,10 @@ Pure builders for the machine-readable directory files served by `convex/http.ts
 ### `shared/categoryUrls.ts`
 
 URL builder for per-category agent files, shared by `convex/http.ts`, `src/pages/CategoryPage.tsx` and `src/pages/Admin.tsx`. `buildCategoryPaths(slug)` returns the landing page path (`/components/categories/<slug>`), `/components/<slug>-llms.txt` and `/components/<slug>.md`. `buildCategoryUrls` adds an origin. `buildCategoryClientUrls` points at the Convex `/api/category-llms` and `/api/category-markdown` endpoints on localhost (no edge functions in Vite dev) and at the public aliases everywhere else. Single segment file paths never collide with component paths, which always have a second segment.
+
+### `shared/mcpServer.ts`
+
+The Convex Components Directory MCP server: protocol handling, tool and resource definitions, and the description served on GET. Pure functions with no runtime imports, so the node tests load it directly. `handleMcpPost` takes the request body and MCP headers plus an `McpDataSource` and returns a status and JSON-RPC body. It answers both protocol eras: `2026-07-28` (stateless, version and capabilities in `params._meta`, headers checked against the body, `server/discover`, `resultType`, `ttlMs` and `cacheScope`) and `2025-11-25` and earlier (`initialize`, `ping`). Tools: `search_components`, `get_component`, `get_install_guide`, `list_categories`, `compare_components`, all annotated read only. Resources: `convex-components://index` and `convex-components://category/{slug}`. `normalizeSlugInput` accepts a slug, npm package name or page URL. Also exports the limits (`MCP_RATE_LIMITS`, `MCP_MAX_BODY_BYTES`, `MCP_MAX_TEXT_CHARS`), `MCP_ENABLED_SETTING_KEY`, and `buildMcpDiscovery` and `buildMcpDiscoveryMarkdown`.
 
 ### `shared/mcpTypes.ts`
 
@@ -986,6 +993,10 @@ Production build output directory.
 NPM package dependencies. Not tracked in git.
 
 ## Development Files
+
+### `tests/mcp-server.test.ts`
+
+Node test for `shared/mcpServer.ts` against a fake data source: transport errors (bad JSON, batches, notifications), the legacy handshake, the stateless `2026-07-28` path (required `_meta`, header mismatch, unsupported version, 404 for unknown methods), every tool including bad input, hidden and missing components and truncation, resources, and that internal errors leak no detail.
 
 ### `tests/agent-discovery.test.ts`
 

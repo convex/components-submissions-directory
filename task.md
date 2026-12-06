@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-06 02:53 UTC. The Convex Components Directory MCP is built and checked on dev (`third-hedgehog-429`), not deployed: a public, read only MCP server at `/components/mcp` with five tools (`search_components`, `get_component`, `get_install_guide`, `list_categories`, `compare_components`), off by default behind a new toggle in Admin > API, limited to 60 requests per minute per client and 600 overall, with no request logging. The footer For Agents list shows the URL only while the server is on. Typechecks, 66 node tests and the build pass. `bun.lockb` was not regenerated for the new `@convex-dev/rate-limiter` dependency. Needs a signed in check of the Admin toggle and the production test steps in `src/docs/mcp.md` (deploy Convex before the site). The `mcpEnabled` row was added as on in the dev deployment for testing. PRD: `prds/read-only-mcp-server.md`.
+
 Session updates complete on 2026-12-06 01:05 UTC. Agent discovery phase 1 is built and checked locally and on dev (`third-hedgehog-429`), not deployed: `/components` and category pages carry their component list in the HTML, `/components/llms.txt` is a short index with the full list at `/components/llms-full.txt`, new `/components/components.json`, YAML frontmatter and canonical `Link` headers on component markdown, `<link rel="alternate">` on every page, and `/components/<slug>.md` redirects to the component's markdown. No existing URL changes. Deployed to production and verified with `curl` on 2026-12-06 02:14 UTC.
 
 Session updates complete on 2026-12-04 07:36 UTC. Upgraded `src/components/Footer.tsx` to Option A two-tier layout and consolidated global `For Agents` endpoints: top band adds dynamic category pill links (`useDirectoryCategories`) and all four live `For Agents` endpoints (`/components/llms.txt` with one-click Copy URL, `/components/components.md`, `/components/get-convex-llms.txt`, `/components/get-convex.md`) plus an auto-update and official scope helper note via `src/lib/agentEndpoints.ts`, with clean hooks for Agent Discovery Phase 1 and Read-Only MCP (`mcpEnabled`); removed the duplicate `For Agents` section and unused icon imports from `src/pages/Directory.tsx` (keeping page-scoped `For Agents` sections on `CategoryPage.tsx` and `ComponentDetail.tsx`); bottom band synced 1:1 with live `https://www.convex.dev/` (added `AI Gateway`, `Enterprise`, `Examples`, `Customers`; renamed `Podcasts`, `X (Twitter)`, `SOC 2 Type 2 Compliant`; removed `Chef`, `Templates`, `Convex for Claw`, `Changelog`; normalized URLs to `www.convex.dev`). `npx tsc -b` and `npm run build` pass. PRD: `prds/two-tier-footer-redesign.md`.
@@ -43,6 +45,12 @@ Earlier session: 2026-09-24 01:46 UTC. Review outcome messages shipped to dev: f
 Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted everywhere GitHub ones are read: submit and edit validation, preflight, README fetch for content generation, issues list and counts, author avatar, markdown link rewriting, host icons and copy. GitHub write features (issue mirror, broadcast, reply sync) stay GitHub only. One backend file (`convex/aiReview.ts`) is blocked by a lint hook false positive; see the to do below.
 
 ## to do
+
+- [ ] Convex Components Directory MCP: production rollout (PRD: `prds/read-only-mcp-server.md`)
+  - Built and checked on dev. Still needs: a signed in look at the toggle card in Admin > API, a check that no production package has the slug `mcp`, a Convex deploy and then a site deploy, and the test steps in `src/docs/mcp.md` against `https://www.convex.dev/components/mcp`.
+  - Not checkable before a deploy: that the `www.convex.dev` proxy forwards `POST` and the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers, and that callers behind the proxies get separate rate limit buckets (step 8 in the docs).
+  - Decide whether to regenerate `bun.lockb` for `@convex-dev/rate-limiter` (`package-lock.json` is updated).
+  - Optional: set `MCP_RATE_LIMIT_SALT` on production.
 
 - [x] 2026-12-06 02:14 UTC Agent discovery phase 1: readable directory and machine endpoints (PRD: `prds/agent-discovery-phase-1.md`). Deployed to production and verified with `curl`.
   - [x] 2026-12-06 00:58 UTC Shared builders (`shared/agentFiles.ts`) and tests (`tests/agent-discovery.test.ts`)
@@ -168,6 +176,20 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - Add a post deploy check that `curl -I` on a hashed asset returns `immutable`
 ## completed
 
+- [x] 2026-12-06 04:14 UTC MCP block on component pages (addendum in `prds/read-only-mcp-server.md`)
+  - "Use with agents and CLI" now starts with an MCP block: step 1 is the server URL with Copy URL, step 2 is a prompt that names the server and calls `get_install_guide` for the component. Works in any MCP client; no Cursor button and no client tabs, by request.
+  - Shown only while `packages.getMcpAccess` reports the server on. Off means the block is not rendered.
+  - Removed the old commented out Cursor, Claude Desktop and ChatGPT install tabs and their unused state from the component.
+  - Files: `src/components/AgentInstallSection.tsx`, `src/lib/promptComposer.ts`, `src/docs/mcp.md`, `src/docs/component-detail.md`.
+  - Verified: `npx tsc -b`, `node --test tests/*.test.ts` and `npm run build` pass; the block renders on `localhost:5173/components/stripe` with the dev toggle on. The off state was not seen in a browser (needs an admin login to flip the toggle).
+- [x] 2026-12-06 02:53 UTC Convex Components Directory MCP, read only, behind an admin toggle (PRD: `prds/read-only-mcp-server.md`)
+  - Public MCP server at `/components/mcp` (alias `/components/api/mcp`, Convex route `/api/mcp/protocol`). Tools: `search_components`, `get_component`, `get_install_guide`, `list_categories`, `compare_components`. Resources: the directory index and one list per category. Works with clients on the `2026-07-28` stateless protocol and with older clients that start with `initialize`.
+  - Off by default. Toggle in Admin > API (`mcpEnabled`), separate from the REST API toggle. Off returns 503 and hides the footer entry.
+  - Limits: 60 requests per minute per client, 600 overall, 16 KB bodies, 24,000 characters per answer. Uses `@convex-dev/rate-limiter` mounted as `mcpRateLimiter`, with an hourly purge.
+  - No request logging. Only hashed rate limit counters are stored, for about an hour.
+  - Slug `mcp` is reserved. `/components/mcp` is excluded from og-meta and the client router by exact match, so slugs that start with `mcp` are unaffected.
+  - Checked on dev with `curl`: 503 while off; 200 for both protocol eras; 400, 404, 405, 413 and 403 paths; 429 with `Retry-After` after the limit and under a burst of 75 parallel requests; only hashed keys in the rate limiter table. `npx tsc -p convex --noEmit`, `npx tsc -b`, `node --test tests/*.test.ts` (66 pass) and `npm run build` pass. The footer entry was seen on localhost with the dev toggle on. The Admin card was not seen in a browser (no admin login here).
+  - Not done: the detail page install block (left off), usage stats (parked), `bun.lockb`.
 - [x] 2026-12-06 01:52 UTC Local dev `http://localhost:5173/components` (no trailing slash) redirects to `/components/` instead of 404ing. Dev-only `devDirectoryRoot` plugin, query string kept, production untouched. `vite.config.ts`. Verified: curl on the running dev server (`/components` 302, `/components?q=auth` keeps query, `/components/` and `/components/workpool` 200), `tsc -b`, `npm run build`.
 - [x] 2026-12-06 01:40 UTC Removed the "Official lists cover github.com/convex and @convex-dev" line from the footer For Agents note. `src/components/Footer.tsx`. Verified: `tsc -b`.
 - [x] 2026-12-02 22:27 UTC "Also post this review to Slack" checkbox (default on) in the Mark OK modal. `setSecurityApproval` takes `alsoNotifySlack` and schedules `internal.slack.sendMessage` with component, version, reviewer, note, and directory link. PRD: `prds/security-review-override.md`. `convex/securityAdmin.ts`, `src/components/admin/AdminSecurityTab.tsx`. Verified: `npx convex dev --once`, `tsc -p convex --noEmit`, `tsc -b`, `npm run build`.

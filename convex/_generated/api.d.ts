@@ -24,6 +24,7 @@ import type * as githubIssues from "../githubIssues.js";
 import type * as githubReplySync from "../githubReplySync.js";
 import type * as gitlabApi from "../gitlabApi.js";
 import type * as http from "../http.js";
+import type * as mcp from "../mcp.js";
 import type * as notifications from "../notifications.js";
 import type * as orgRename from "../orgRename.js";
 import type * as packageMessaging from "../packageMessaging.js";
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   githubReplySync: typeof githubReplySync;
   gitlabApi: typeof gitlabApi;
   http: typeof http;
+  mcp: typeof mcp;
   notifications: typeof notifications;
   orgRename: typeof orgRename;
   packageMessaging: typeof packageMessaging;
@@ -124,4 +126,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  mcpRateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"mcpRateLimiter">;
+};

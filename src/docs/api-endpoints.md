@@ -184,7 +184,7 @@ Guest requests are rejected when the admin toggle is off, when the `Origin` is n
 
 ## MCP endpoints
 
-For the full MCP (Model Context Protocol) API, see the [MCP documentation](/components/documentation/mcp). MCP endpoints are temporarily disabled on the public host while routing is being debugged. The direct Convex endpoint remains functional.
+The Convex Components Directory MCP is a public, read only MCP server at `https://www.convex.dev/components/mcp` (Convex route `/api/mcp/protocol`). It is off until an admin turns it on in Admin > API, and returns 503 while off. It needs no API key, is limited to 60 requests per minute per client and 600 per minute overall, and does not log requests. See the [MCP documentation](/components/documentation/mcp) for the tools, safety notes and test steps.
 
 ## Netlify aliases and edge functions
 
@@ -201,6 +201,8 @@ For the full MCP (Model Context Protocol) API, see the [MCP documentation](/comp
 | `/components/badge/:slug` | `/api/badge?slug=:slug` (edge function) |
 | `/components/:slug` | OG meta injection edge function |
 | `/api/components/*` | REST API proxy to Convex |
+| `/components/mcp` | `/api/mcp/protocol` (MCP server, GET and POST) |
+| `/components/api/mcp` | `/api/mcp/protocol` (alias) |
 
 ## CORS
 
@@ -208,4 +210,4 @@ All API endpoints include CORS headers allowing cross-origin requests. OPTIONS p
 
 ## Rate limits
 
-Content and MCP endpoints are subject to Convex function rate limits. The REST API has its own two-tier rate limiting. For high-volume integrations, use an API key.
+Content endpoints are subject to Convex function rate limits. The REST API has its own two-tier rate limiting. For high-volume integrations, use an API key. The MCP server has its own limits (60 requests per minute per client, 600 per minute overall) and answers 429 with a `Retry-After` header when they are passed.

@@ -77,4 +77,13 @@ crons.cron(
   {},
 );
 
+// Hourly at :45: delete MCP rate limit counters older than an hour. They are
+// the only thing the MCP server stores (see convex/mcp.ts).
+crons.cron(
+  "purge-mcp-rate-limit-rows",
+  "45 * * * *",
+  internal.mcp._purgeRateLimits,
+  {},
+);
+
 export default crons;

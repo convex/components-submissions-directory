@@ -62,12 +62,13 @@ export const PHASE_1_AGENT_ENDPOINTS: ReadonlyArray<AgentEndpoint> = [
   },
 ];
 
-// Surfaced only when the Read-Only MCP Endpoint Plan ships and adminSettings.mcpEnabled is true.
+// The Convex Components Directory MCP server. Listed only while an admin has
+// it turned on (api.packages.getMcpAccess), so the link never leads to a 503.
 export const MCP_SERVER_ENDPOINT: AgentEndpoint = {
   id: "mcp-server",
-  path: "/components/api/mcp",
-  fullUrl: `${PUBLIC_DIRECTORY_ORIGIN}/components/api/mcp`,
-  description: "Read-only Streamable HTTP MCP",
+  path: "/components/mcp",
+  fullUrl: `${PUBLIC_DIRECTORY_ORIGIN}/components/mcp`,
+  description: "Read-only MCP server",
   copyable: true,
 };
 

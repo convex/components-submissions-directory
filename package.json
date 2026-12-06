@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",
+    "@convex-dev/rate-limiter": "^0.4.3",
     "@convex-dev/workos": "^0.0.1",
     "@convex-internal/web-analytics": "^2.2.0",
     "@google/generative-ai": "^0.24.1",

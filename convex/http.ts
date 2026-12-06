@@ -18,6 +18,18 @@ import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { isOfficialComponent } from "../shared/officialComponents";
 import { isSupportedRepoUrl, repoHostLabel } from "../shared/repoUrl";
 import { DEFAULT_SECURITY_HIDDEN_MESSAGE } from "../shared/securityMessages";
+import {
+  buildMcpDiscovery,
+  buildMcpDiscoveryMarkdown,
+  handleMcpPost,
+  mcpTransportError,
+  MCP_MAX_BODY_BYTES,
+  MCP_SERVER_TITLE,
+  type McpCategory,
+  type McpComponentCard,
+  type McpDataSource,
+  type McpLookup,
+} from "../shared/mcpServer";
 import { resolveApiCaller, rateLimitHeaders, type ApiCallerResult } from "./apiKeys";
 import { BADGE_COLORS, escapeXml, renderBadge } from "./badgeSvg";
 
@@ -1196,6 +1208,380 @@ function detectPackageManager(command: string): "npm" | "yarn" | "pnpm" | "bun" 
   if (command.startsWith("bun ")) return "bun";
   return "npm";
 }
+
+// ============ MCP SERVER ============
+// The Convex Components Directory MCP: a public, read-only MCP server over
+// the same data as the llms.txt and markdown files above. Served at
+// /components/mcp (netlify/_redirects). No sign in and no request logging.
+// Off until an admin turns it on (Admin > API); rate limited in convex/mcp.ts.
+// The protocol lives in shared/mcpServer.ts.
+
+const MCP_PUBLIC_URL = `${DIRECTORY_URL}/mcp`;
+
+function mcpServerHeaders(contentType: string): Record<string, string> {
+  return {
+    "Content-Type": contentType,
+    "Cache-Control": "no-store",
+    Vary: "Accept",
+    "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID",
+    "Access-Control-Max-Age": "86400",
+  };
+}
+
+const MCP_JSON = "application/json; charset=utf-8";
+
+function mcpJsonResponse(
+  status: number,
+  body: unknown,
+  extraHeaders?: Record<string, string>,
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...mcpServerHeaders(MCP_JSON), ...extraHeaders },
+  });
+}
+
+function mcpDisabledResponse(): Response {
+  return mcpJsonResponse(
+    503,
+    mcpTransportError(`The ${MCP_SERVER_TITLE} server is currently turned off.`),
+  );
+}
+
+// Browsers send Origin; MCP clients usually don't. The server is public and
+// read-only with no cookies or credentials, so any well-formed web origin
+// may call it. Anything else in the header is refused.
+function isAcceptableMcpOrigin(origin: string | null): boolean {
+  if (origin === null) return true;
+  try {
+    const { protocol } = new URL(origin);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+// Rate limit key: a salted hash of the caller's IP that changes every UTC
+// day, so the stored key can't be tied back to an address or tracked across
+// days.
+//
+// Requests arrive through the site's proxies (Vercel, then Netlify), so the
+// connecting address is a proxy shared by many callers. The key therefore
+// covers every address the request carries: the connecting IP plus the
+// forwarding headers the proxies set. If any one of them identifies the
+// caller, callers get separate buckets. Convex replaces X-Forwarded-For
+// with the connecting address (checked on dev), so the proxy headers below
+// are what tell callers apart behind the site. A caller can fake them to
+// get a fresh bucket; the global limit in convex/mcp.ts bounds that.
+const MCP_CLIENT_ADDRESS_HEADERS = [
+  "x-forwarded-for",
+  "x-nf-client-connection-ip",
+  "x-real-ip",
+  "x-vercel-forwarded-for",
+];
+
+async function mcpClientKey(ctx: ActionCtx, request: Request): Promise<string> {
+  const addresses = [
+    await resolveClientIp(ctx, request),
+    ...MCP_CLIENT_ADDRESS_HEADERS.map(
+      (name) => request.headers.get(name)?.slice(0, 200) ?? "",
+    ),
+  ];
+  const salt = process.env.MCP_RATE_LIMIT_SALT ?? "";
+  const day = new Date().toISOString().slice(0, 10);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${salt}|${day}|${addresses.join("|")}`),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function toMcpCard(hit: {
+  slug: string;
+  name: string;
+  packageName: string;
+  description: string;
+  category?: string;
+  version: string;
+  weeklyDownloads: number;
+  convexVerified: boolean;
+  official: boolean;
+  hasSkill: boolean;
+  installCommand: string;
+}): McpComponentCard {
+  const links = buildComponentUrls(hit.slug, DIRECTORY_ORIGIN);
+  return {
+    slug: hit.slug,
+    name: hit.name,
+    packageName: hit.packageName,
+    description: hit.description,
+    category: hit.category,
+    version: hit.version,
+    weeklyDownloads: hit.weeklyDownloads,
+    convexVerified: hit.convexVerified,
+    official: hit.official,
+    installCommand: hit.installCommand,
+    url: links.detailUrl,
+    markdownUrl: links.markdownUrl,
+    skillUrl: hit.hasSkill ? links.skillUrl : undefined,
+  };
+}
+
+// One requested slug to what the MCP server may say about it. Same public
+// rules as /api/markdown and /api/skill.
+function toMcpLookup(
+  slug: string,
+  pkg: Doc<"packages"> | null,
+  categories: AgentCategorySummary[],
+): McpLookup {
+  if (pkg && isSecurityHiddenPublicPackage(pkg)) {
+    return {
+      status: "hidden",
+      slug,
+      name: pkg.componentName || pkg.name,
+      message: pkg.securityHiddenMessage || DEFAULT_SECURITY_HIDDEN_MESSAGE,
+    };
+  }
+  if (!isPublicPackage(pkg)) return { status: "not_found", slug };
+
+  const links = buildComponentUrls(slug, DIRECTORY_ORIGIN);
+  const publicSkill = hasPublicSkill(pkg);
+  return {
+    status: "found",
+    component: {
+      slug,
+      name: pkg.componentName || pkg.name,
+      packageName: pkg.name,
+      description: (pkg.shortDescription || pkg.description || "")
+        .replace(/\s+/g, " ")
+        .trim(),
+      category: categoryLabelFor(categories, pkg.category),
+      version: pkg.version || "0.0.0",
+      weeklyDownloads: pkg.weeklyDownloads || 0,
+      convexVerified: pkg.convexVerified === true,
+      official: isOfficialComponent(pkg),
+      installCommand: pkg.installCommand || `npm install ${pkg.name}`,
+      url: links.detailUrl,
+      markdownUrl: links.markdownUrl,
+      skillUrl: publicSkill ? links.skillUrl : undefined,
+      repositoryUrl: pkg.repositoryUrl,
+      npmUrl: pkg.npmUrl,
+      license: pkg.license,
+      lastPublish: pkg.lastPublish,
+      markdown: buildComponentMarkdown(
+        pkg,
+        categoryLabelFor(categories, pkg.category),
+      ),
+      skillMd: publicSkill ? pkg.skillMd : undefined,
+    },
+  };
+}
+
+// What the MCP tools and resources read. One query per call.
+function mcpDataSource(ctx: ActionCtx): McpDataSource {
+  return {
+    search: async (args) => {
+      const hits = await ctx.runQuery(
+        internal.packages._mcpSearchComponents,
+        args,
+      );
+      return hits.map(toMcpCard);
+    },
+    lookup: async (slugs) => {
+      const { packages, categories } = await ctx.runQuery(
+        internal.packages._mcpGetPackagesBySlugs,
+        { slugs },
+      );
+      return slugs.map((slug, index) => {
+        const pkg: Doc<"packages"> | null = packages[index] ?? null;
+        return toMcpLookup(slug, pkg, categories);
+      });
+    },
+    categories: async () => {
+      const categories = await ctx.runQuery(
+        internal.packages._listEnabledCategoriesForAgents,
+      );
+      return categories.map((cat): McpCategory => {
+        const links = buildCategoryUrls(cat.slug, DIRECTORY_ORIGIN);
+        return {
+          slug: cat.slug,
+          label: cat.label,
+          description: cat.description,
+          count: cat.count,
+          pageUrl: links.pageUrl,
+          markdownUrl: links.markdownUrl,
+          llmsUrl: links.llmsUrl,
+        };
+      });
+    },
+    indexText: async () => {
+      const [packages, categories] = await Promise.all([
+        ctx.runQuery(internal.packages._listApprovedPackages),
+        ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
+      ]);
+      return buildLlmsIndex({
+        origin: DIRECTORY_ORIGIN,
+        urls: AGENT_URLS,
+        componentCount: packages.length,
+        categories,
+        agentInstruction: AGENT_INSTRUCTION_LINE,
+        updated: new Date().toISOString().slice(0, 10),
+      });
+    },
+    categoryText: async (slug) => {
+      const data = await ctx.runQuery(internal.packages._getCategoryAgentData, {
+        slug,
+      });
+      if (!data) return null;
+      const links = buildCategoryUrls(data.category.slug, DIRECTORY_ORIGIN);
+      return buildLlmsTxtBody(data.packages, {
+        title: categoryAgentTitle(data.category.label),
+        intro: categoryAgentDescription(data.category),
+        extraHeaderLines: [
+          `Category page: ${links.pageUrl}`,
+          `Markdown version: ${links.markdownUrl}`,
+        ],
+      });
+    },
+  };
+}
+
+// MCP requests (JSON-RPC over POST)
+http.route({
+  path: "/api/mcp/protocol",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    if (!isAcceptableMcpOrigin(request.headers.get("origin"))) {
+      return mcpJsonResponse(403, mcpTransportError("Origin not allowed"));
+    }
+
+    const tooLarge = () =>
+      mcpJsonResponse(
+        413,
+        mcpTransportError(
+          `Request body too large. The limit is ${MCP_MAX_BODY_BYTES} bytes.`,
+        ),
+      );
+    if (Number(request.headers.get("content-length") ?? 0) > MCP_MAX_BODY_BYTES) {
+      return tooLarge();
+    }
+
+    // Admin toggle and rate limits, before any work is done. A burst of
+    // simultaneous requests from one caller makes the gate's counter writes
+    // collide until Convex gives up on the mutation; that caller is over
+    // the limit in spirit, so it gets the same 429 rather than a 500.
+    const clientKey = await mcpClientKey(ctx, request);
+    let gate: { status: "ok" | "disabled" } | { status: "limited"; retryAfterMs: number };
+    try {
+      gate = await ctx.runMutation(internal.mcp._gate, { clientKey });
+    } catch {
+      gate = { status: "limited", retryAfterMs: 1000 };
+    }
+    if (gate.status === "disabled") return mcpDisabledResponse();
+    if (gate.status === "limited") {
+      const retryAfterSeconds = Math.max(1, Math.ceil(gate.retryAfterMs / 1000));
+      return mcpJsonResponse(
+        429,
+        mcpTransportError("Rate limit exceeded. Try again shortly.", {
+          retryAfterSeconds,
+        }),
+        { "Retry-After": String(retryAfterSeconds) },
+      );
+    }
+
+    const bodyText = await request.text();
+    if (new TextEncoder().encode(bodyText).length > MCP_MAX_BODY_BYTES) {
+      return tooLarge();
+    }
+
+    const result = await handleMcpPost(
+      {
+        bodyText,
+        headers: {
+          protocolVersion: request.headers.get("mcp-protocol-version"),
+          method: request.headers.get("mcp-method"),
+          name: request.headers.get("mcp-name"),
+        },
+      },
+      mcpDataSource(ctx),
+    );
+
+    if (result.body === null) {
+      return new Response(null, {
+        status: result.status,
+        headers: mcpServerHeaders(MCP_JSON),
+      });
+    }
+    return mcpJsonResponse(result.status, result.body);
+  }),
+});
+
+// A description of the server for people and tools that open the URL.
+// Markdown by default, JSON with ?format=json or Accept: application/json.
+http.route({
+  path: "/api/mcp/protocol",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const accept = (request.headers.get("accept") ?? "").toLowerCase();
+
+    // An MCP client asking for a server-to-client stream. This server has
+    // nothing to push, which the spec answers with 405.
+    if (accept.includes("text/event-stream")) {
+      return mcpJsonResponse(
+        405,
+        mcpTransportError("This server does not offer an event stream. Use POST."),
+        { Allow: "GET, POST, OPTIONS" },
+      );
+    }
+
+    const enabled = await ctx.runQuery(internal.mcp._isEnabled);
+    if (!enabled) return mcpDisabledResponse();
+
+    const wantsJson =
+      new URL(request.url).searchParams.get("format") === "json" ||
+      accept.includes("application/json");
+    if (wantsJson) {
+      return mcpJsonResponse(200, buildMcpDiscovery(MCP_PUBLIC_URL));
+    }
+
+    // Browsers get plain text so the page displays instead of downloading
+    const contentType = accept.includes("text/html")
+      ? "text/plain; charset=utf-8"
+      : "text/markdown; charset=utf-8";
+    return new Response(buildMcpDiscoveryMarkdown(MCP_PUBLIC_URL), {
+      status: 200,
+      headers: mcpServerHeaders(contentType),
+    });
+  }),
+});
+
+http.route({
+  path: "/api/mcp/protocol",
+  method: "OPTIONS",
+  handler: httpAction(async () => {
+    return new Response(null, {
+      status: 204,
+      headers: mcpServerHeaders(MCP_JSON),
+    });
+  }),
+});
+
+// No sessions to end
+http.route({
+  path: "/api/mcp/protocol",
+  method: "DELETE",
+  handler: httpAction(async () => {
+    return mcpJsonResponse(405, mcpTransportError("Method not allowed"), {
+      Allow: "GET, POST, OPTIONS",
+    });
+  }),
+});
 
 // ============ REST API ENDPOINTS ============
 // Authenticated JSON API for agents, CLI tools, and developers

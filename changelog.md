@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- MCP block on every component page (2026-12-06 04:14 UTC). "Use with agents and CLI" now starts with two steps: the MCP server URL with a Copy URL button, then a ready prompt that asks the agent to pull that component's install guide through the server. It works in any MCP client. The block shows only while the MCP server is turned on in Admin > API.
+  - Files: `src/components/AgentInstallSection.tsx`, `src/lib/promptComposer.ts`, `src/docs/mcp.md`, `src/docs/component-detail.md`
+
+- Convex Components Directory MCP: a public, read only MCP server for the directory (2026-12-06 02:53 UTC). Built and checked on dev, not deployed. Off until an admin turns it on.
+  - URL: `https://www.convex.dev/components/mcp` (alias `/components/api/mcp`). Streamable HTTP, JSON responses, no sign in and no API key. Opening the URL returns a description of the server in Markdown, or JSON with `?format=json`.
+  - Tools: `search_components`, `get_component`, `get_install_guide`, `list_categories`, `compare_components`, all marked read only. Resources: `convex-components://index` and `convex-components://category/{slug}`. Slugs can be given as a slug, an npm package name or a component page URL.
+  - Serves the same public data as the component pages and `.md` files: approved, visible components only. A component hidden for a security review returns its notice with no docs or install command. SKILL.md follows the same rule as `/SKILL.md`.
+  - Speaks both protocol eras on one URL: `2026-07-28` (stateless, version in every request, `server/discover`) and `2025-11-25` and earlier (`initialize` handshake).
+  - New toggle in Admin > API, "Convex Components Directory MCP" (`mcpEnabled`, default off), separate from the REST API toggle. Off returns 503. The footer For Agents list shows `/components/mcp` only while the server is on.
+  - Rate limits: 60 requests per minute per client and 600 per minute overall, 429 with `Retry-After`. Request bodies are capped at 16 KB and answers at 24,000 characters. Uses `@convex-dev/rate-limiter` (new dependency) mounted as `mcpRateLimiter`.
+  - Privacy: MCP requests are not logged and add no rows to `mcpApiLogs`. The only stored value is a rate limit counter keyed by a salted daily hash of the request's network addresses, purged hourly by the new `purge-mcp-rate-limit-rows` cron. Optional `MCP_RATE_LIMIT_SALT` env var.
+  - The slug `mcp` is reserved so a component can't take the server's URL. `/components/mcp` is excluded from the og-meta edge function and the client router by exact match; slugs that only start with `mcp` are unaffected.
+  - Component docs are third party text, so the server's instructions and every docs answer tell the agent to treat them as reference material.
+  - Deploy Convex before the site: the footer reads the toggle through a new query (`packages.getMcpAccess`).
+  - Not included: MCP install buttons on component pages (still off), usage stats (parked on purpose), and a regenerated `bun.lockb`.
+  - Files: `shared/mcpServer.ts` (new), `convex/mcp.ts` (new), `convex/convex.config.ts` (new), `tests/mcp-server.test.ts` (new), `convex/http.ts`, `convex/packages.ts`, `convex/crons.ts`, `netlify/_redirects`, `netlify.toml`, `netlify/edge-functions/og-meta.ts`, `src/lib/router.ts`, `src/lib/agentEndpoints.ts`, `src/lib/mcpProfile.ts`, `src/components/Footer.tsx`, `src/pages/Admin.tsx`, `src/docs/mcp.md`, `src/docs/admin-dashboard.md`, `src/docs/api-endpoints.md`, `src/docs/component-detail.md`, `package.json`, `package-lock.json`. PRD: `prds/read-only-mcp-server.md`
+
 - Agent discovery phase 1: the directory can be read with a plain HTTP fetch (2026-12-06 01:05 UTC). Live on production since 2026-12-06 02:14 UTC.
   - `/components` and every `/components/categories/<slug>` page now carry their component list (name, link, description), the categories and the machine-readable file links in the first HTML response. Before, a fetch without JavaScript saw only "Loading components". The list is hidden and React replaces it on mount, so the page looks the same. Pages with a list are kept for an hour per edge node, one copy for every query string (`?q=`, utm tags); if the catalog can't be fetched within 1.5 seconds the page is served as before, without a list and uncached.
   - New `/components/llms-full.txt` with every component, and new `/components/components.json` with every component as JSON (slug, name, package, description, category, version, weekly downloads, install command and the page, markdown, llms.txt and skill URLs).

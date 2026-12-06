@@ -12,6 +12,7 @@ import { Toaster, toast } from "sonner";
 import { Id } from "../../convex/_generated/dataModel";
 import { ComponentDetailsEditor } from "../components/ComponentDetailsEditor";
 import { CONTENT_PROMPT_PLACEHOLDERS } from "../../shared/seoPromptTemplate";
+import { MCP_SERVER_ENDPOINT } from "../lib/agentEndpoints";
 import Header from "../components/Header";
 import {
   Eye,
@@ -11179,6 +11180,34 @@ function ApiManagementTab({ adminSettings }: { adminSettings: any }) {
     }
   };
 
+  // Convex Components Directory MCP server (off unless an admin enables it)
+  const mcpEnabled = adminSettings?.mcpEnabled || false;
+  const [mcpToggling, setMcpToggling] = useState(false);
+
+  const handleToggleMcp = async () => {
+    if (mcpToggling) return;
+    setMcpToggling(true);
+    try {
+      await updateSetting({ key: "mcpEnabled" as const, value: !mcpEnabled });
+      toast.success(
+        mcpEnabled ? "MCP server turned off" : "MCP server turned on",
+      );
+    } catch {
+      toast.error("Failed to update setting");
+    } finally {
+      setMcpToggling(false);
+    }
+  };
+
+  const handleCopyMcpUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(MCP_SERVER_ENDPOINT.fullUrl);
+      toast.success("MCP URL copied");
+    } catch {
+      toast.error("Could not copy the URL");
+    }
+  };
+
   const handleGrant = async (email: string, name?: string) => {
     setGranting(email);
     try {
@@ -11261,6 +11290,76 @@ function ApiManagementTab({ adminSettings }: { adminSettings: any }) {
               </>
             )}
           </span>
+        </div>
+      </div>
+
+      {/* MCP server toggle */}
+      <div className="rounded-2xl border border-border bg-bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="text-sm font-medium text-text-primary flex items-center gap-2">
+              <Plugs size={16} />
+              Convex Components Directory MCP
+            </h3>
+            <p className="text-xs text-text-secondary mt-1">
+              A public, read-only MCP server that lets AI tools search the
+              directory and read component docs and install steps. No sign in
+              and no API key. It serves only what the public pages already
+              show and cannot change anything. Requests are rate limited and
+              not logged. When off, the server returns 503 and its URL is
+              removed from the site footer. This toggle is separate from the
+              REST API above.
+            </p>
+          </div>
+          <button
+            onClick={handleToggleMcp}
+            disabled={mcpToggling}
+            aria-pressed={mcpEnabled}
+            aria-label="Convex Components Directory MCP server"
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+              mcpEnabled ? "bg-green-500" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform shadow-sm ${
+                mcpEnabled ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              mcpEnabled
+                ? "bg-green-500/10 text-green-600 border-green-500/20"
+                : "bg-red-500/10 text-red-600 border-red-500/20"
+            }`}
+          >
+            {mcpEnabled ? (
+              <>
+                <ToggleRight size={12} /> MCP On
+              </>
+            ) : (
+              <>
+                <ToggleLeft size={12} /> MCP Off
+              </>
+            )}
+          </span>
+          <code className="px-2 py-0.5 rounded border border-border bg-bg-primary text-[11px] text-text-primary break-all">
+            {MCP_SERVER_ENDPOINT.fullUrl}
+          </code>
+          <button
+            onClick={handleCopyMcpUrl}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
+          >
+            <Copy size={11} /> Copy URL
+          </button>
+          <a
+            href="/components/documentation/mcp"
+            className="inline-flex items-center gap-1 text-[11px] text-text-secondary hover:text-text-primary underline underline-offset-2"
+          >
+            How it works and how to test it
+          </a>
         </div>
       </div>
 

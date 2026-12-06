@@ -2,28 +2,23 @@
  * AgentInstallSection.tsx
  * "Use with agents and CLI" block for ComponentDetail page.
  * Provides a single copy prompt optimized for AI agents.
- * Includes multi-platform MCP install options (Cursor, Claude Desktop, ChatGPT).
+ * Shows the MCP server URL and a per component MCP prompt while the
+ * directory MCP server is turned on in Admin > API.
  */
 
 import { useState, useMemo } from "react";
+import { useQuery } from "convex/react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
+import { api } from "../../convex/_generated/api";
 import {
   generateClaudePrompt,
+  generateMcpPrompt,
   generateSkillInstallPrompt,
 } from "../lib/promptComposer";
 import { buildComponentClientUrls } from "../../shared/componentUrls";
 import CodeBlock from "./CodeBlockLazy";
-import {
-  isMcpReady,
-  generateGlobalCursorInstallLink,
-  generateComponentCursorInstallLink,
-  generateClaudeDesktopConfig,
-  generateChatGPTConnectorConfig,
-  CLAUDE_DESKTOP_CONFIG_PATHS,
-} from "../lib/mcpProfile";
-import { AGENT_INSTALL_SECTION_ENABLED, MCP_BADGES_ENABLED, MCP_ENABLED } from "../lib/featureFlags";
-
-type McpPlatform = "cursor" | "claude" | "chatgpt";
+import { getMcpProtocolEndpoint } from "../lib/mcpProfile";
+import { AGENT_INSTALL_SECTION_ENABLED } from "../lib/featureFlags";
 
 interface ComponentData {
   _id: string;
@@ -59,8 +54,7 @@ interface AgentInstallSectionProps {
 }
 
 export function AgentInstallSection({ component }: AgentInstallSectionProps) {
-  const [mcpCopied, setMcpCopied] = useState(false);
-  const [selectedPlatform, setSelectedPlatform] = useState<McpPlatform>("cursor");
+  const [mcpUrlCopied, setMcpUrlCopied] = useState(false);
   const [skillCopied, setSkillCopied] = useState(false);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -93,45 +87,24 @@ export function AgentInstallSection({ component }: AgentInstallSectionProps) {
     }
   };
 
-  // Check MCP readiness
-  const mcpReady = useMemo(() => isMcpReady(component as Parameters<typeof isMcpReady>[0]), [component]);
-
   // Generate single agent prompt (Claude style is best for agents)
   const agentPrompt = useMemo(
     () => generateClaudePrompt(component, origin, convexUrl),
     [component, origin, convexUrl]
   );
 
-  // Generate platform-specific configs
-  const globalCursorLink = useMemo(() => generateGlobalCursorInstallLink(), []);
-  const componentCursorLink = useMemo(
-    () => generateComponentCursorInstallLink(component as Parameters<typeof generateComponentCursorInstallLink>[0]),
-    [component]
-  );
-  const claudeDesktopConfig = useMemo(
-    () => generateClaudeDesktopConfig(component as Parameters<typeof generateClaudeDesktopConfig>[0]),
-    [component]
-  );
-  const chatgptConfig = useMemo(
-    () => generateChatGPTConnectorConfig(component as Parameters<typeof generateChatGPTConnectorConfig>[0]),
-    [component]
-  );
+  // MCP block: only while the server is on (Admin > API) and the page has a slug
+  const mcpAccess = useQuery(api.packages.getMcpAccess);
+  const mcpUrl = getMcpProtocolEndpoint();
+  const mcpPrompt = generateMcpPrompt(component);
+  const showMcp = mcpAccess?.enabled === true && mcpPrompt !== "";
+  const displayName = component.componentName || component.name;
 
-  // Copy MCP config helper (platform-aware)
-  const handleCopyMcpConfig = async () => {
+  const handleCopyMcpUrl = async () => {
     try {
-      let textToCopy = "";
-      if (selectedPlatform === "cursor") {
-        const config = componentCursorLink?.config || globalCursorLink.config;
-        textToCopy = JSON.stringify(config, null, 2);
-      } else if (selectedPlatform === "claude") {
-        textToCopy = JSON.stringify(claudeDesktopConfig.config, null, 2);
-      } else if (selectedPlatform === "chatgpt") {
-        textToCopy = chatgptConfig.url;
-      }
-      await navigator.clipboard.writeText(textToCopy);
-      setMcpCopied(true);
-      setTimeout(() => setMcpCopied(false), 2000);
+      await navigator.clipboard.writeText(mcpUrl);
+      setMcpUrlCopied(true);
+      setTimeout(() => setMcpUrlCopied(false), 2000);
     } catch {
       // Silent fail
     }
@@ -148,18 +121,78 @@ export function AgentInstallSection({ component }: AgentInstallSectionProps) {
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium text-text-primary">Use with agents and CLI</span>
-          {/* MCP ready badge - temporarily disabled
-          {MCP_BADGES_ENABLED && mcpReady && (
-            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-              MCP ready
-            </span>
-          )}
-          */}
         </div>
       </div>
 
       {/* Content always visible */}
       <div className="px-4 pb-4 pt-4 space-y-4">
+        {/* MCP: add the server once, then a prompt for this component */}
+        {showMcp && (
+          <div>
+            <span className="text-xs font-medium text-text-secondary tracking-wider">
+              MCP
+            </span>
+            <ol className="mt-2.5 grid grid-cols-[22px_minmax(0,1fr)] gap-x-3">
+              <li className="contents">
+                <span
+                  aria-hidden="true"
+                  className="grid h-[22px] w-[22px] place-items-center rounded-full border border-border bg-bg-card text-[11px] font-medium text-text-primary">
+                  1
+                </span>
+                <p className="text-[13px] font-medium leading-[22px] text-text-primary">
+                  Add the server{" "}
+                  <span className="font-normal text-text-secondary">
+                    once, works for every component
+                  </span>
+                </p>
+                <span aria-hidden="true" className="w-px justify-self-center bg-border" />
+                <div className="pb-4 pt-1.5">
+                  <div className="flex items-center gap-2 rounded-lg border border-border bg-bg-card/60 py-1.5 pl-3 pr-1.5">
+                    <code className="min-w-0 flex-1 truncate font-mono text-xs text-text-primary">
+                      {mcpUrl}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyMcpUrl()}
+                      className="flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors hover:bg-bg-hover"
+                      aria-label="Copy MCP server URL">
+                      {mcpUrlCopied ? (
+                        <>
+                          <CheckIcon className="h-3.5 w-3.5 text-green-600" />
+                          <span className="text-green-600">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <CopyIcon className="h-3.5 w-3.5 text-text-secondary" />
+                          <span className="text-text-secondary">Copy URL</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-text-secondary">
+                    Works with any MCP client. Add it as a remote HTTP server. Read
+                    only, no sign in or API key.
+                  </p>
+                </div>
+              </li>
+              <li className="contents">
+                <span
+                  aria-hidden="true"
+                  className="grid h-[22px] w-[22px] place-items-center rounded-full border border-border bg-bg-card text-[11px] font-medium text-text-primary">
+                  2
+                </span>
+                <p className="text-[13px] font-medium leading-[22px] text-text-primary">
+                  Ask your agent about {displayName}
+                </p>
+                <span aria-hidden="true" />
+                <div className="-mt-1">
+                  <CodeBlock code={mcpPrompt} language="markdown" filename="mcp-prompt.md" />
+                </div>
+              </li>
+            </ol>
+          </div>
+        )}
+
         {/* Copy prompt section */}
         <div>
           <span className="text-xs font-medium text-text-secondary capitalize tracking-wider">
@@ -216,121 +249,6 @@ export function AgentInstallSection({ component }: AgentInstallSectionProps) {
             </div>
           </div>
         )}
-
-        {/* Multi-Platform MCP Install Section - temporarily disabled
-        {MCP_ENABLED && mcpReady && (
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-text-secondary capitalize tracking-wider">
-                MCP Install
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleCopyMcpConfig}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded text-xs hover:bg-bg-hover transition-colors"
-                  title={mcpCopied ? "Copied" : "Copy config"}>
-                  {mcpCopied ? (
-                    <>
-                      <CheckIcon className="w-3.5 h-3.5 text-green-600" />
-                      <span className="text-green-600">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <CopyIcon className="w-3.5 h-3.5 text-text-secondary" />
-                      <span className="text-text-secondary">Copy</span>
-                    </>
-                  )}
-                </button>
-                {selectedPlatform === "cursor" && (
-                  <a
-                    href={componentCursorLink?.installLink || globalCursorLink.installLink}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded text-xs bg-[#1a1a1a] text-white hover:bg-[#2a2a2a] transition-colors"
-                    title="Open in Cursor">
-                    <ExternalLinkIcon className="w-3.5 h-3.5" />
-                    <span>Install</span>
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-1 mb-3 p-1 bg-bg-secondary rounded-lg border border-border">
-              <button
-                onClick={() => setSelectedPlatform("cursor")}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-                  selectedPlatform === "cursor"
-                    ? "bg-[#1a1a1a] text-white"
-                    : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
-                }`}>
-                Cursor
-              </button>
-              <button
-                onClick={() => setSelectedPlatform("claude")}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-                  selectedPlatform === "claude"
-                    ? "bg-[#1a1a1a] text-white"
-                    : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
-                }`}>
-                Claude
-              </button>
-              <button
-                onClick={() => setSelectedPlatform("chatgpt")}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-                  selectedPlatform === "chatgpt"
-                    ? "bg-[#1a1a1a] text-white"
-                    : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
-                }`}>
-                ChatGPT
-              </button>
-            </div>
-
-            <div className="rounded-lg bg-bg-secondary border border-border p-3">
-              {selectedPlatform === "cursor" && (
-                <>
-                  <p className="text-xs text-text-secondary mb-2">
-                    Click "Install" to add the Convex Components MCP server to Cursor, or copy the config below.
-                  </p>
-                  <pre className="px-2 py-1.5 text-[10px] font-mono whitespace-pre-wrap rounded border border-border bg-[#1a1a1a] text-gray-200 max-h-24 overflow-y-auto">
-                    {JSON.stringify(componentCursorLink?.config || globalCursorLink.config, null, 2)}
-                  </pre>
-                </>
-              )}
-
-              {selectedPlatform === "claude" && (
-                <>
-                  <p className="text-xs text-text-secondary mb-2">
-                    Add to your <code className="px-1 py-0.5 bg-bg-primary rounded text-[10px]">claude_desktop_config.json</code> file, then restart Claude Desktop.
-                  </p>
-                  <div className="text-[10px] text-text-tertiary mb-2 space-y-0.5">
-                    <p><strong>macOS:</strong> <code className="px-1 py-0.5 bg-bg-primary rounded">{CLAUDE_DESKTOP_CONFIG_PATHS.macos}</code></p>
-                    <p><strong>Windows:</strong> <code className="px-1 py-0.5 bg-bg-primary rounded">{CLAUDE_DESKTOP_CONFIG_PATHS.windows}</code></p>
-                  </div>
-                  <pre className="px-2 py-1.5 text-[10px] font-mono whitespace-pre-wrap rounded border border-border bg-[#1a1a1a] text-gray-200 max-h-28 overflow-y-auto">
-                    {JSON.stringify(claudeDesktopConfig.config, null, 2)}
-                  </pre>
-                </>
-              )}
-
-              {selectedPlatform === "chatgpt" && (
-                <>
-                  <p className="text-xs text-text-secondary mb-2">
-                    Go to Settings &gt; Apps &amp; Connectors &gt; Create, then paste the URL as the connector endpoint.
-                  </p>
-                  <div className="text-[10px] text-text-tertiary mb-2 space-y-0.5">
-                    <p>1. Enable Developer mode in Advanced settings</p>
-                    <p>2. Click "Create" and paste the URL below</p>
-                  </div>
-                  <div className="text-[10px] text-amber-600 mb-2">
-                    Requires ChatGPT Plus, Pro, or Team subscription.
-                  </div>
-                  <pre className="px-2 py-1.5 text-[10px] font-mono whitespace-pre-wrap rounded border border-border bg-[#1a1a1a] text-gray-200 break-all">
-                    {chatgptConfig.url}
-                  </pre>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-        */}
 
         {/* Agent friendly summary */}
         <div className="rounded-lg bg-bg-secondary border border-border p-3">

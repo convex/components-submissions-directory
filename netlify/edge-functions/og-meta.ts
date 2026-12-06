@@ -32,6 +32,8 @@ function extractSlug(pathname: string): string | null {
     "categories",
     "_img",
     "_src",
+    // The MCP server (netlify/_redirects), never a component page
+    "mcp",
   ];
   if (
     reserved.includes(slug) ||

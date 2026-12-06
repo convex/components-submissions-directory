@@ -50,6 +50,7 @@ import {
   OFFICIAL_CATEGORY_SLUG,
 } from "../shared/officialComponents";
 import { parseRepoUrl } from "../shared/repoUrl";
+import { MCP_ENABLED_SETTING_KEY } from "../shared/mcpServer";
 import { convexNameError, nameContainsConvex } from "../shared/componentName";
 import {
   assertEmailActive,
@@ -1030,12 +1031,16 @@ function generateSlugFromName(npmPackageName: string): string {
   return npmPackageName;
 }
 
+// Slugs that would shadow a directory URL. /components/mcp is the MCP server.
+const RESERVED_SLUGS = new Set(["mcp"]);
+
 // Check if slug is already in use by another package (excluding the given packageId)
 async function isSlugTaken(
   ctx: QueryCtx | MutationCtx,
   slug: string,
   excludePackageId?: Id<"packages">,
 ): Promise<boolean> {
+  if (RESERVED_SLUGS.has(slug.trim().toLowerCase())) return true;
   const existing = await ctx.db
     .query("packages")
     .withIndex("by_slug", (q) => q.eq("slug", slug))
@@ -4278,6 +4283,11 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", "guestPreflightEnabled"))
     .first();
+  // Public read-only MCP server at /components/mcp
+  const mcpEnabled = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", MCP_ENABLED_SETTING_KEY))
+    .first();
 
   return {
     autoAiReview: autoAiReview?.value || false,
@@ -4319,6 +4329,8 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     autoSendApprovalMessageToGithub: autoSendApprovalToGithub?.value ?? true,
     // Default on: signed out visitors can run a limited number of checks
     guestPreflightEnabled: guestPreflight?.value ?? true,
+    // Default off: the MCP server answers 503 until an admin turns it on
+    mcpEnabled: mcpEnabled?.value ?? false,
   };
 }
 
@@ -4356,6 +4368,7 @@ const adminSettingsReturnValidator = v.object({
   autoSendApprovalMessage: v.boolean(),
   autoSendApprovalMessageToGithub: v.boolean(),
   guestPreflightEnabled: v.boolean(),
+  mcpEnabled: v.boolean(),
 });
 
 export const getAdminSettings = query({
@@ -4439,6 +4452,20 @@ export const getPreflightAccess = query({
   },
 });
 
+// Public query: whether the MCP server is on, so the site only shows its URL
+// and install steps while it answers. One read.
+export const getMcpAccess = query({
+  args: {},
+  returns: v.object({ enabled: v.boolean() }),
+  handler: async (ctx) => {
+    const setting = await ctx.db
+      .query("adminSettings")
+      .withIndex("by_key", (q) => q.eq("key", MCP_ENABLED_SETTING_KEY))
+      .first();
+    return { enabled: setting?.value ?? false };
+  },
+});
+
 // Update admin setting (boolean)
 export const updateAdminSetting = mutation({
   args: {
@@ -4472,6 +4499,7 @@ export const updateAdminSetting = mutation({
       v.literal("autoSendApprovalMessage"),
       v.literal("autoSendApprovalMessageToGithub"),
       v.literal("guestPreflightEnabled"),
+      v.literal("mcpEnabled"),
     ),
     value: v.boolean(),
   },
@@ -8205,6 +8233,148 @@ export const _getCategoryAgentData = internalQuery({
       packages,
       categories: enabled.map(toAgentCategory),
     };
+  },
+});
+
+// ============ MCP SERVER READS ============
+// Data for the read-only MCP server (convex/http.ts, shared/mcpServer.ts).
+// Public components only, same rules as the directory pages.
+
+// Search result fields. Kept small: no README or generated content.
+const mcpSearchHitValidator = v.object({
+  slug: v.string(),
+  name: v.string(),
+  packageName: v.string(),
+  description: v.string(),
+  category: v.optional(v.string()),
+  version: v.string(),
+  weeklyDownloads: v.number(),
+  convexVerified: v.boolean(),
+  official: v.boolean(),
+  hasSkill: v.boolean(),
+  installCommand: v.string(),
+});
+
+const MCP_MAX_SEARCH_RESULTS = 20;
+const MCP_MAX_LOOKUP_SLUGS = 4;
+const MCP_MAX_DESCRIPTION_CHARS = 300;
+
+function toMcpSearchHit(pkg: Doc<"packages">, slug: string) {
+  const description = (pkg.shortDescription || pkg.description || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return {
+    slug,
+    name: pkg.componentName || pkg.name,
+    packageName: pkg.name,
+    description:
+      description.length > MCP_MAX_DESCRIPTION_CHARS
+        ? `${description.slice(0, MCP_MAX_DESCRIPTION_CHARS)}...`
+        : description,
+    category: pkg.category,
+    version: pkg.version || "0.0.0",
+    weeklyDownloads: pkg.weeklyDownloads || 0,
+    convexVerified: pkg.convexVerified === true,
+    official: isOfficialComponent(pkg),
+    hasSkill:
+      Boolean(pkg.skillMd) && pkg.hideSeoAndSkillContentOnDetailPage !== true,
+    installCommand: pkg.installCommand || `npm install ${pkg.name}`,
+  };
+}
+
+// search_components: text search, optionally inside one category. With no
+// query, the most downloaded components.
+export const _mcpSearchComponents = internalQuery({
+  args: {
+    query: v.string(),
+    category: v.optional(v.string()),
+    limit: v.number(),
+  },
+  returns: v.array(mcpSearchHitValidator),
+  handler: async (ctx, args) => {
+    const term = args.query.trim();
+    const limit = Math.min(
+      MCP_MAX_SEARCH_RESULTS,
+      Math.max(1, Math.floor(args.limit)),
+    );
+
+    // Members of the category, or null when no category was asked for
+    let members: Array<Doc<"packages">> | null = null;
+    if (args.category) {
+      const slug = args.category.trim().toLowerCase();
+      const category = await ctx.db
+        .query("categories")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .first();
+      if (!category || !category.enabled) return [];
+      members = await listPublicPackagesForCategory(ctx, slug, category);
+    }
+
+    let packages: Array<Doc<"packages">>;
+    if (term) {
+      // Search order is relevance order: keep it
+      const hits: Array<Doc<"packages">> = await searchPackagesByTerm(ctx, term);
+      const memberIds = members ? new Set(members.map((pkg) => pkg._id)) : null;
+      packages = memberIds ? hits.filter((pkg) => memberIds.has(pkg._id)) : hits;
+    } else {
+      const all =
+        members ??
+        (
+          await ctx.db
+            .query("packages")
+            .withIndex(
+              "by_reviewStatus_and_visibility_and_markedForDeletion",
+              (q) => q.eq("reviewStatus", "approved"),
+            )
+            .take(5000)
+        ).filter(
+          (pkg) =>
+            (!pkg.visibility || pkg.visibility === "visible") &&
+            !pkg.markedForDeletion &&
+            !pkg.securityHidden,
+        );
+      packages = [...all].sort(
+        (a, b) => (b.weeklyDownloads || 0) - (a.weeklyDownloads || 0),
+      );
+    }
+
+    const results: Array<ReturnType<typeof toMcpSearchHit>> = [];
+    for (const pkg of packages) {
+      // A component without a slug has no page or files to link
+      if (!pkg.slug) continue;
+      results.push(toMcpSearchHit(pkg, pkg.slug));
+      if (results.length >= limit) break;
+    }
+    return results;
+  },
+});
+
+// get_component, get_install_guide, compare_components: the stored package
+// for each slug (null when missing), plus category labels. The HTTP layer
+// decides what is public, with the same checks as /api/markdown.
+export const _mcpGetPackagesBySlugs = internalQuery({
+  args: { slugs: v.array(v.string()) },
+  returns: v.object({
+    packages: v.array(v.union(v.null(), v.any())),
+    categories: v.array(agentCategoryValidator),
+  }),
+  handler: async (ctx, args) => {
+    const slugs = args.slugs.slice(0, MCP_MAX_LOOKUP_SLUGS);
+    const [packages, categories] = await Promise.all([
+      Promise.all(
+        slugs.map((slug) =>
+          ctx.db
+            .query("packages")
+            .withIndex("by_slug", (q) => q.eq("slug", slug))
+            .first(),
+        ),
+      ),
+      ctx.db
+        .query("categories")
+        .withIndex("by_enabled_and_sortOrder", (q) => q.eq("enabled", true))
+        .take(1000),
+    ]);
+    return { packages, categories: categories.map(toAgentCategory) };
   },
 });
 
