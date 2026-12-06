@@ -108,9 +108,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Component pages, markdown, SKILL.md and llms.txt no longer print links to the old `get-convex` GitHub org (2026-12-06 04:56 UTC). Built and checked on dev, not deployed.
+- Component pages, markdown, SKILL.md and llms.txt no longer print links to the old `get-convex` GitHub org (2026-12-06 04:56 UTC). Live on production since 2026-12-06 05:47 UTC.
   - The first rename pass fixed repo URLs, authors and avatars. Homepage, demo and resource links, generated SKILL.md files and stored READMEs still carried `github.com/get-convex/...` on 45 of 220 production component pages. The links redirect on GitHub, so nothing was broken.
-  - New migration `orgRename:migrateConvexOrgContent` rewrites every stored package string to `github.com/convex`. It has a dry run, works in batches of 10 and changes nothing on a second run. On dev it changed 27 packages.
+  - New migration `orgRename:migrateConvexOrgContent` rewrites every stored package string to `github.com/convex`. It has a dry run, works in batches of 10 and changes nothing on a second run. On dev it changed 27 packages; on prod it updated 39 of 220 packages, and a full 220-page prod curl sweep confirmed 0 remaining old org links.
   - npm refresh, README fetch (including the hourly README update), the SKILL.md builders, resource links and the submit and edit forms now rewrite old org links as they save, so npm metadata and READMEs that still say `get-convex` can't bring them back.
   - README: both project board links pointed at `github.com/orgs/get-convex/projects/1`, which is a 404. They now point at `github.com/orgs/convex/projects/1`.
   - Submissions dashboard: the `get-convex` labels, filter option and export type now read "Convex team".
