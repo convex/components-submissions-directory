@@ -31,13 +31,22 @@
   function = "directory-page"
   cache = "manual"
 
+# The directory homepage. "/components/*" below doesn't match the bare
+# "/components" URL, so it gets its own declaration. og-meta adds the
+# component list to the HTML here (see og-meta.ts), which is what crawlers
+# and agents that don't run JavaScript read.
+[[edge_functions]]
+  path = "/components"
+  function = "og-meta"
+  cache = "manual"
+
 # OG meta tags for social crawlers (must be before SPA fallback).
 # excludedPath keeps static files out of the edge function so the
 # netlify/_headers cache rules apply; og-meta was a pure passthrough for
 # these paths anyway. The extension globs cover the logos, social icons and
 # favicons in public/. No HTML route ends in one of these extensions: app
 # paths with a file extension aren't app routes (isAppPath in
-# src/lib/router.ts), and og-meta's own proxies are .txt, .md and .xml.
+# src/lib/router.ts), and og-meta's own proxies are .txt, .md, .json and .xml.
 # cache = "manual" lets Netlify's edge cache og-meta
 # responses that send cache headers (component pages, see og-meta.ts), so
 # repeat requests skip the Convex lookup. Cached responses are purged on

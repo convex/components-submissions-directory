@@ -18,7 +18,6 @@ import {
 import { preloadComponentDetailWhenIdle } from "../lib/componentDetailChunk";
 import { readEntryState, useEntryState, useLocation } from "../lib/router";
 import { CaretSortIcon, ChevronDownIcon } from "@radix-ui/react-icons";
-import { Robot, FileText, ArrowSquareOut } from "@phosphor-icons/react";
 import { FEATURED_THUMBNAIL } from "../lib/images";
 import { githubOwnerAliases } from "../../shared/repoUrl";
 
@@ -1027,69 +1026,6 @@ export default function Directory() {
 
             {/* FAQ Section */}
             <FAQSection />
-
-            {/* For Agents Section */}
-            <section className="mt-12 pt-8 border-t border-border">
-              <h2 className="text-lg font-semibold text-text-primary mb-2">
-                For Agents
-              </h2>
-              <p className="text-sm text-text-secondary mb-4">
-                AI agents and coding assistants can consume the Convex
-                Components Directory through machine-readable content endpoints.
-                These files auto-update as new components are approved and
-                listed.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <a
-                  href="/components/llms.txt"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-lg border border-border text-text-primary hover:bg-bg-hover transition-colors"
-                >
-                  <Robot size={16} />
-                  llms.txt
-                  <ArrowSquareOut size={14} className="text-text-tertiary" />
-                </a>
-                <a
-                  href="/components/components.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-lg border border-border text-text-primary hover:bg-bg-hover transition-colors"
-                >
-                  <FileText size={16} />
-                  components.md
-                  <ArrowSquareOut size={14} className="text-text-tertiary" />
-                </a>
-              </div>
-              <p className="text-sm text-text-secondary mt-5 mb-4">
-                Only want official components built by the Convex team? These
-                lists include components from the convex GitHub org (formerly
-                get-convex) and the
-                @convex-dev npm scope.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <a
-                  href="/components/get-convex-llms.txt"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-lg border border-border text-text-primary hover:bg-bg-hover transition-colors"
-                >
-                  <Robot size={16} />
-                  get-convex-llms.txt
-                  <ArrowSquareOut size={14} className="text-text-tertiary" />
-                </a>
-                <a
-                  href="/components/get-convex.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-lg border border-border text-text-primary hover:bg-bg-hover transition-colors"
-                >
-                  <FileText size={16} />
-                  get-convex.md
-                  <ArrowSquareOut size={14} className="text-text-tertiary" />
-                </a>
-              </div>
-            </section>
           </main>
         </div>
       </div>

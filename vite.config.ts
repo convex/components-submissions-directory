@@ -184,6 +184,25 @@ function optionalConvexSiteUrl(): Plugin {
   };
 }
 
+// The dev server 404s on /components (no trailing slash) because base is
+// /components/. Production serves /components itself, and the app links the
+// directory root without the slash, so redirect it in dev only.
+function devDirectoryRoot(): Plugin {
+  return {
+    name: "dev-directory-root",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const [pathname, query] = (req.url ?? "").split("?");
+        if (pathname !== "/components") return next();
+        res.statusCode = 302;
+        res.setHeader("Location", `/components/${query ? `?${query}` : ""}`);
+        res.end();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // All URLs under /components/ (HTML, assets, routing)
   base: "/components/",
@@ -203,6 +222,7 @@ export default defineConfig({
   plugins: [
     react(),
     optionalConvexSiteUrl(),
+    devDirectoryRoot(),
     netlifyRootFiles(),
     componentPagePreload(),
     contentSecurityPolicy(),

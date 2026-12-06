@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agent discovery phase 1: the directory can be read with a plain HTTP fetch (2026-12-06 01:05 UTC). Not deployed yet. Deploy Convex before Netlify.
+  - `/components` and every `/components/categories/<slug>` page now carry their component list (name, link, description), the categories and the machine-readable file links in the first HTML response. Before, a fetch without JavaScript saw only "Loading components". The list is hidden and React replaces it on mount, so the page looks the same. Pages with a list are kept for an hour per edge node, one copy for every query string (`?q=`, utm tags); if the catalog can't be fetched within 1.5 seconds the page is served as before, without a list and uncached.
+  - New `/components/llms-full.txt` with every component, and new `/components/components.json` with every component as JSON (slug, name, package, description, category, version, weekly downloads, install command and the page, markdown, llms.txt and skill URLs).
+  - Component markdown starts with YAML frontmatter (name, package, slug, description, category, version, weekly downloads, install, npm, repository, canonical and file URLs, updated).
+  - Markdown, SKILL.md and llms.txt responses send `Link: <page>; rel="canonical"`, so search engines credit the page instead of indexing the file as a duplicate.
+  - Every page declares its machine-readable versions with `<link rel="alternate">`: the directory files by default, a category's `.md` and `-llms.txt` on its page, a component's markdown, llms.txt and SKILL.md (when public) on its page. Component pages also list them in the prerendered copy.
+  - `/components/<slug>.md` now redirects (301) to `/components/<slug>/<name>.md` for an approved component, including slugs with a slash (`/components/posthog/convex.md`). Category files keep that URL shape first: `/components/auth.md` is still the Auth category.
+  - The footer For Agents column lists `llms-full.txt` and `components.json`.
+  - Files: `shared/agentFiles.ts` (new), `tests/agent-discovery.test.ts` (new), `convex/http.ts`, `convex/packages.ts`, `netlify/edge-functions/og-meta.ts`, `netlify.toml`, `index.html`, `src/lib/agentEndpoints.ts`, `src/docs/api-endpoints.md`. PRD: `prds/agent-discovery-phase-1.md`
+
+- Two-tier Components Directory and For Agents footer redesign (2026-12-04 07:36 UTC)
+  - Added a top directory band in `src/components/Footer.tsx` above a subtle hairline with dynamic category pill links (`useDirectoryCategories()` + static fallback) pointing to `/components/categories/<slug>` plus `All components`, `Submit a component`, and `Test a component` for internal SEO linking across every page.
+  - Added `src/lib/agentEndpoints.ts` and a `For Agents` column surfacing all four live machine-readable endpoints (`/components/llms.txt` with one-click Copy URL button, `/components/components.md`, `/components/get-convex-llms.txt`, `/components/get-convex.md`) plus an auto-update and official scope helper note, with clean extension points for Agent Discovery Phase 1 (`llms-full.txt`, `components.json`) and Read-Only MCP (`/components/api/mcp` gated by `mcpEnabled`).
+  - Removed the duplicate global `For Agents` section and its unused Phosphor icon imports from `src/pages/Directory.tsx` now that the site-wide footer carries all four global endpoints (page-scoped `For Agents` sections on `CategoryPage.tsx` and `ComponentDetail.tsx` remain intact).
+  - Synced the bottom corporate footer 1:1 with live `https://www.convex.dev/`: added `AI Gateway`, `Enterprise`, `Examples`, and `Customers`; renamed `Podcast` to `Podcasts` (`/podcasts`), `Twitter` to `X (Twitter)`, and `SOC 2 Type II` to `SOC 2 Type 2`; removed `Chef`, `Templates`, `Convex for Claw`, and `Changelog`; changed `Components` to a same-origin `/components` link and normalized external `convex.dev` URLs to `https://www.convex.dev`.
+  - Files: `src/lib/agentEndpoints.ts` (new), `src/components/Footer.tsx`, `src/pages/Directory.tsx`, `prds/two-tier-footer-redesign.md` (new). PRD: `prds/two-tier-footer-redesign.md`
+
 - Opt-in Security Auto-Response automation in Admin > Security (2026-12-03 01:44 UTC)
   - Added per-version deduplication fields (`securityAutoActionedVersion`, `securityAutoActionedAt`) on `packages` and four opt-in `adminSettings` toggles (`securityAutoRespondEnabled`, `securityAutoRespondIncludeWarning`, `securityAutoHideEnabled`, `securityAutoGithubIssueEnabled`, all off by default).
   - When enabled and a Socket.dev scan flags a component as `unsafe` (or optionally `warning`), `maybeApplyAutoSecurityResponse` in `convex/packages.ts` automatically hides the listing (`securityHidden`), opens a GitHub issue with `buildSecurityFlagDraft` via `insertPackageComment` (skipping non-GitHub repos cleanly and syncing replies via `githubReplySync`), and posts a Slack alert with direct links to Socket.dev and `/components/submissions/admin/security`.
@@ -43,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `/components/llms.txt` is now a short index instead of the full list (2026-12-06 01:05 UTC). Same URL. It links each category's list with its count and description, the full files, and documents the URL patterns. It had grown to 113 KB for 208 components, past what agent fetch tools read in one request. Anything that needs every component should read `/components/llms-full.txt`.
+- Category names in component markdown, component llms.txt and `/api/components/categories` now come from the admin-managed categories table (2026-12-06 01:05 UTC). They used a hardcoded list of seven, so half the site's categories were missing from the REST endpoint and showed as raw slugs elsewhere. `/api/components/categories` returns every enabled category with the sidebar's counts.
+- The footer For Agents note no longer says which orgs the official lists cover (2026-12-06 01:40 UTC). It now reads "Auto-updates as components are approved." followed by the `Accept: text/markdown` hint. `src/components/Footer.tsx`
+
 - Component detail sidebar security link now says "Analyze security with Socket" and links directly to the package on Socket.dev (2026-12-02 17:52 UTC)
   - Updated the sidebar trigger and modal heading in `src/pages/ComponentDetail.tsx` from "Community scan via Socket" to "Analyze security with Socket" with a Phosphor `ShieldChevron` icon matching the "How to get help" text size and style.
   - Updated the modal's `Socket.dev` provider link to open `https://socket.dev/npm/package/<packageName>` directly via `buildSocketNpmUrl` instead of the generic `https://socket.dev` homepage.
@@ -69,6 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files: `convex/securityScan.ts`, `convex/packages.ts`, `src/components/admin/AdminSecurityTab.tsx`, `src/pages/Admin.tsx`, `src/pages/ComponentDetail.tsx`, `src/pages/Submit.tsx`, `src/docs/admin-security-scan.md`, `src/docs/admin-settings.md`, `src/docs/admin-review.md`, `src/docs/component-detail.md`, `src/docs/submit.md`
 
 ### Fixed
+
+- `http://localhost:5173/components` (no trailing slash) 404'd in local dev because Vite's `base` is `/components/`, so the logo and every link to the directory root broke locally (2026-12-06 01:52 UTC). A dev-only `devDirectoryRoot` plugin in `vite.config.ts` now redirects it to `/components/`, keeping the query string. Production is unaffected.
+- `/api/components/info` advertised `https://www.convex.dev/components.md`, which is a 404 (2026-12-06 01:05 UTC). It now lists `/components/components.md`, `llms-full.txt` and `components.json`.
 
 - Fixed Socket.dev Free-plan hourly quota exhaustion during full backlog scans and surfaced concrete Socket error details (2026-12-02 22:47 UTC)
   - Raised `SOCKET_BATCH_CHUNK_SIZE` in `convex/packages.ts` from `25` to `250` packages per `POST /v0/orgs/{org_slug}/purl` request (and updated the pacing preview formula and backlog dropdown default to `250` in `AdminSecurityTab.tsx`). Socket charges 100 quota units per request regardless of batch size (up to 1,024 PURLs), so scanning the full ~219-component directory now takes 1 request (100 units), leaving 400 units/hour free on the 500/hr plan.

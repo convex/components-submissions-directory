@@ -56,8 +56,21 @@ The `llms.txt` format provides structured, machine-readable component informatio
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/llms.txt` | Full directory listing in llms.txt format |
-| GET | `/components/llms.txt` | Alias for the above (Netlify redirect) |
+| GET | `/api/llms.txt` | Short index: one link per category, the full files, and the URL patterns |
+| GET | `/components/llms.txt` | Alias for the above (edge function) |
+| GET | `/api/llms-full.txt` | Every component in one file |
+| GET | `/components/llms-full.txt` | Alias for the above (edge function) |
+
+`llms.txt` used to hold every component. It is now an index small enough for one agent fetch. Read `llms-full.txt` for the whole list, or a category list for part of it.
+
+## JSON catalog
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/components.json` | Every public component as JSON |
+| GET | `/components/components.json` | Alias for the above (edge function) |
+
+The response has `generatedAt`, `count`, `categories` and `components`. Each component has `slug`, `name`, `packageName`, `description`, `category`, `categoryLabel`, `version`, `weeklyDownloads`, `installCommand`, `npmUrl`, `repositoryUrl`, `url`, `markdownUrl`, `llmsUrl`, `skillUrl` (null when the component has no public skill) and `updatedAt`. Components are ordered by weekly downloads. No API key is needed.
 
 ### Component-level llms.txt
 
@@ -93,9 +106,11 @@ Markdown endpoints return component content as plain markdown, useful for AI con
 | GET | `/api/markdown-index` | Markdown index of all approved components |
 | GET | `/components/:slug/*.md` | Component markdown via Netlify edge function |
 | GET | `/components/components.md` | Directory-level markdown index alias |
-| GET | `/components.md` | Directory-level markdown index alias (legacy) |
+| GET | `/components/:slug.md` | 301 redirect to `/components/:slug/:name.md` when the slug is a component and not a category |
 
 ### Markdown content includes
+
+Component markdown starts with YAML frontmatter (`name`, `package`, `slug`, `description`, `category`, `category_label`, `version`, `weekly_downloads`, `install`, `npm`, `repository`, `canonical_url`, `markdown_url`, `llms_url`, `skill_url`, `updated`). Empty fields are left out. Every markdown, skill and llms.txt response also sends a `Link` header with `rel="canonical"` naming the page it describes.
 
 For individual components, the markdown output contains:
 
@@ -176,8 +191,9 @@ For the full MCP (Model Context Protocol) API, see the [MCP documentation](/comp
 | Clean URL | Proxied to |
 |-----------|-------------|
 | `/components/llms.txt` | `/api/llms.txt` |
+| `/components/llms-full.txt` | `/api/llms-full.txt` |
+| `/components/components.json` | `/api/components.json` |
 | `/components/components.md` | `/api/markdown-index` |
-| `/components.md` | `/api/markdown-index` |
 | `/components/:slug/llms.txt` | `/api/component-llms?slug=:slug` |
 | `/components/:slug/*.md` | `/api/markdown?slug=:slug` (edge function) |
 | `/components/:category-llms.txt` | `/api/category-llms?slug=:category` (edge function) |

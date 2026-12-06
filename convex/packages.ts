@@ -8133,7 +8133,19 @@ export const _listApprovedPackages = internalQuery({
 const agentCategoryValidator = v.object({
   slug: v.string(),
   label: v.string(),
+  description: v.string(),
+  // Same count the sidebar shows
+  count: v.number(),
 });
+
+function toAgentCategory(cat: Doc<"categories">) {
+  return {
+    slug: cat.slug,
+    label: cat.label,
+    description: cat.description,
+    count: cat.packageCount ?? 0,
+  };
+}
 
 export const _listEnabledCategoriesForAgents = internalQuery({
   args: {},
@@ -8143,7 +8155,7 @@ export const _listEnabledCategoriesForAgents = internalQuery({
       .query("categories")
       .withIndex("by_enabled_and_sortOrder", (q) => q.eq("enabled", true))
       .take(1000);
-    return categories.map((cat) => ({ slug: cat.slug, label: cat.label }));
+    return categories.map(toAgentCategory);
   },
 });
 
@@ -8191,7 +8203,7 @@ export const _getCategoryAgentData = internalQuery({
           category.derivedFrom !== undefined || category.kind === "curated",
       },
       packages,
-      categories: enabled.map((cat) => ({ slug: cat.slug, label: cat.label })),
+      categories: enabled.map(toAgentCategory),
     };
   },
 });

@@ -6,6 +6,14 @@ import { DIRECTORY_SORTS, type DirectorySort } from "./directoryPage";
 import type { Doc, Id } from "./_generated/dataModel";
 import { buildComponentUrls } from "../shared/componentUrls";
 import { buildCategoryUrls } from "../shared/categoryUrls";
+import {
+  buildComponentCatalog,
+  buildComponentFrontmatter,
+  buildLlmsIndex,
+  hasPublicSkill,
+  type AgentCategorySummary,
+  type AgentUrlBuilders,
+} from "../shared/agentFiles";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { isOfficialComponent } from "../shared/officialComponents";
 import { isSupportedRepoUrl, repoHostLabel } from "../shared/repoUrl";
@@ -89,6 +97,33 @@ function llmsIndexHeaders(): Record<string, string> {
   };
 }
 
+// Points a machine-readable file back at the page it describes, so search
+// engines credit the page rather than indexing the file as a duplicate.
+// Exposed to browsers so a fetch() from another origin can read it.
+function canonicalLinkHeaders(pageUrl: string): Record<string, string> {
+  return {
+    Link: `<${pageUrl}>; rel="canonical"`,
+    "Access-Control-Expose-Headers": "Link",
+  };
+}
+
+const DIRECTORY_URL = `${DIRECTORY_ORIGIN}/components`;
+
+const AGENT_URLS: AgentUrlBuilders = {
+  component: buildComponentUrls,
+  category: buildCategoryUrls,
+};
+
+// Admin-managed label for a category slug. Falls back to the slug for a
+// category that was disabled or removed after a component was filed under it.
+function categoryLabelFor(
+  categories: AgentCategorySummary[],
+  slug: string | undefined,
+): string | undefined {
+  if (!slug) return undefined;
+  return categories.find((cat) => cat.slug === slug)?.label ?? slug;
+}
+
 // One-line instruction telling agents how to use the skill links in these files
 const AGENT_INSTRUCTION_LINE =
   "Agents: before writing code that uses a component, fetch its Skill link (SKILL.md) for setup steps, configuration, and usage patterns.";
@@ -147,6 +182,8 @@ function buildLlmsTxtBody(
   return lines.join("\n");
 }
 
+// Short index: one link per category plus the URL patterns. Small enough for
+// a single agent fetch. The full list is /api/llms-full.txt.
 http.route({
   path: "/api/llms.txt",
   method: "GET",
@@ -156,12 +193,40 @@ http.route({
       ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
     ]);
 
+    const body = buildLlmsIndex({
+      origin: DIRECTORY_ORIGIN,
+      urls: AGENT_URLS,
+      componentCount: packages.length,
+      categories,
+      agentInstruction: AGENT_INSTRUCTION_LINE,
+      updated: new Date().toISOString().slice(0, 10),
+    });
+
+    return new Response(body, {
+      status: 200,
+      headers: { ...llmsIndexHeaders(), ...canonicalLinkHeaders(DIRECTORY_URL) },
+    });
+  }),
+});
+
+// Every component in one file (what /api/llms.txt served before it became
+// an index)
+http.route({
+  path: "/api/llms-full.txt",
+  method: "GET",
+  handler: httpAction(async (ctx) => {
+    const [packages, categories] = await Promise.all([
+      ctx.runQuery(internal.packages._listApprovedPackages),
+      ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
+    ]);
+
     const extraHeaderLines = [
-      `Official components by the Convex team: ${DIRECTORY_ORIGIN}/components/get-convex-llms.txt`,
+      `Short index with one link per category: ${DIRECTORY_URL}/llms.txt`,
+      `Official components by the Convex team: ${DIRECTORY_URL}/get-convex-llms.txt`,
     ];
     if (categories.length > 0) {
       extraHeaderLines.push(
-        `Per-category lists: ${DIRECTORY_ORIGIN}/components/<category>-llms.txt and ${DIRECTORY_ORIGIN}/components/<category>.md. Categories: ${categories.map((cat) => cat.slug).join(", ")}`,
+        `Per-category lists: ${DIRECTORY_URL}/<category>-llms.txt and ${DIRECTORY_URL}/<category>.md. Categories: ${categories.map((cat) => cat.slug).join(", ")}`,
       );
     }
 
@@ -174,7 +239,37 @@ http.route({
 
     return new Response(body, {
       status: 200,
-      headers: llmsIndexHeaders(),
+      headers: { ...llmsIndexHeaders(), ...canonicalLinkHeaders(DIRECTORY_URL) },
+    });
+  }),
+});
+
+// ============ JSON CATALOG ENDPOINT ============
+// Every public component as structured JSON (for /components/components.json)
+http.route({
+  path: "/api/components.json",
+  method: "GET",
+  handler: httpAction(async (ctx) => {
+    const [packages, categories] = await Promise.all([
+      ctx.runQuery(internal.packages._listApprovedPackages),
+      ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
+    ]);
+
+    const catalog = buildComponentCatalog({
+      origin: DIRECTORY_ORIGIN,
+      urls: AGENT_URLS,
+      packages,
+      categories,
+      generatedAt: new Date().toISOString(),
+    });
+
+    return new Response(JSON.stringify(catalog), {
+      status: 200,
+      headers: {
+        ...llmsIndexHeaders(),
+        "Content-Type": "application/json; charset=utf-8",
+        ...canonicalLinkHeaders(DIRECTORY_URL),
+      },
     });
   }),
 });
@@ -255,7 +350,10 @@ http.route({
 
     return new Response(body, {
       status: 200,
-      headers: llmsIndexHeaders(),
+      headers: {
+        ...llmsIndexHeaders(),
+        ...canonicalLinkHeaders(links.pageUrl),
+      },
     });
   }),
 });
@@ -333,9 +431,10 @@ http.route({
       });
     }
 
-    const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
-      slug,
-    });
+    const [pkg, categories] = await Promise.all([
+      ctx.runQuery(internal.packages._getPackageBySlug, { slug }),
+      ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
+    ]);
 
     if (pkg && isSecurityHiddenPublicPackage(pkg)) {
       return new Response(buildSecurityHiddenMarkdown(pkg), {
@@ -351,11 +450,19 @@ http.route({
       });
     }
 
-    const md = buildComponentMarkdown(pkg);
+    const md = buildComponentMarkdown(
+      pkg,
+      categoryLabelFor(categories, pkg.category),
+    );
 
     return new Response(md, {
       status: 200,
-      headers: markdownHeaders(),
+      headers: {
+        ...markdownHeaders(),
+        ...canonicalLinkHeaders(
+          buildComponentUrls(slug, DIRECTORY_ORIGIN).detailUrl,
+        ),
+      },
     });
   }),
 });
@@ -400,28 +507,23 @@ http.route({
 
     return new Response(pkg.skillMd, {
       status: 200,
-      headers: markdownHeaders(),
+      headers: {
+        ...markdownHeaders(),
+        ...canonicalLinkHeaders(
+          buildComponentUrls(slug, DIRECTORY_ORIGIN).detailUrl,
+        ),
+      },
     });
   }),
 });
 
-// True when a package's SKILL.md may be exposed publicly
-function hasPublicSkill(pkg: any): boolean {
-  return Boolean(pkg.skillMd) && pkg.hideSeoAndSkillContentOnDetailPage !== true;
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  ai: "AI",
-  auth: "Auth",
-  backend: "Backend",
-  database: "Database",
-  "durable-functions": "Durable Functions",
-  integrations: "Integrations",
-  payments: "Payments",
-};
-
-function buildComponentMarkdown(pkg: any): string {
+// Component markdown: YAML frontmatter for tools that parse metadata, then
+// the same content in prose for readers.
+function buildComponentMarkdown(pkg: any, categoryLabel?: string): string {
   const lines: string[] = [];
+  lines.push(
+    `${buildComponentFrontmatter(pkg, DIRECTORY_ORIGIN, AGENT_URLS, categoryLabel)}\n`,
+  );
   lines.push(`# ${pkg.name}\n`);
   if (pkg.shortDescription) lines.push(`${pkg.shortDescription}\n`);
   else if (pkg.description) lines.push(`${pkg.description}\n`);
@@ -454,10 +556,7 @@ function buildComponentMarkdown(pkg: any): string {
   lines.push("");
 
   if (pkg.authorUsername) lines.push(`**Author:** ${pkg.authorUsername}\n`);
-  const catLabel = pkg.category
-    ? CATEGORY_LABELS[pkg.category] || pkg.category
-    : null;
-  if (catLabel) lines.push(`**Category:** ${catLabel}\n`);
+  if (categoryLabel) lines.push(`**Category:** ${categoryLabel}\n`);
   lines.push(`**Version:** ${pkg.version || "0.0.0"}  `);
   lines.push(
     `**Weekly downloads:** ${(pkg.weeklyDownloads || 0).toLocaleString()}\n`,
@@ -544,7 +643,7 @@ function markdownHeaders(): Record<string, string> {
 }
 
 // ============ MARKDOWN INDEX ENDPOINT ============
-type AgentCategory = { slug: string; label: string };
+type AgentCategory = Pick<AgentCategorySummary, "slug" | "label">;
 
 // Builds the markdown index body for a set of packages, grouped by category.
 // `categories` supplies admin-managed labels (renames show up here) and, with
@@ -566,7 +665,7 @@ function buildMarkdownIndexBody(
   lines.push(`> ${AGENT_INSTRUCTION_LINE}\n`);
   lines.push(`**${packages.length} components** | Updated ${new Date().toISOString().slice(0, 10)}\n`);
 
-  const labelBySlug: Record<string, string> = { ...CATEGORY_LABELS };
+  const labelBySlug: Record<string, string> = {};
   for (const cat of opts.categories ?? []) labelBySlug[cat.slug] = cat.label;
 
   if (opts.categoryIndex && opts.categories && opts.categories.length > 0) {
@@ -658,7 +757,10 @@ http.route({
 
     return new Response(body, {
       status: 200,
-      headers: markdownHeaders(),
+      headers: {
+        ...markdownHeaders(),
+        ...canonicalLinkHeaders(DIRECTORY_URL),
+      },
     });
   }),
 });
@@ -721,7 +823,10 @@ http.route({
 
     return new Response(body, {
       status: 200,
-      headers: markdownHeaders(),
+      headers: {
+        ...markdownHeaders(),
+        ...canonicalLinkHeaders(links.pageUrl),
+      },
     });
   }),
 });
@@ -742,9 +847,10 @@ http.route({
       });
     }
 
-    const pkg = await ctx.runQuery(internal.packages._getPackageBySlug, {
-      slug,
-    });
+    const [pkg, categories] = await Promise.all([
+      ctx.runQuery(internal.packages._getPackageBySlug, { slug }),
+      ctx.runQuery(internal.packages._listEnabledCategoriesForAgents),
+    ]);
 
     if (pkg && isSecurityHiddenPublicPackage(pkg)) {
       return new Response(buildSecurityHiddenMarkdown(pkg), {
@@ -763,7 +869,7 @@ http.route({
     const lines: string[] = [];
     const name = pkg.componentName || pkg.name || "Unknown";
     const desc = pkg.seoValueProp || pkg.shortDescription || pkg.description || "";
-    const catLabel = pkg.category ? CATEGORY_LABELS[pkg.category] || pkg.category : "general";
+    const catLabel = categoryLabelFor(categories, pkg.category) ?? "general";
 
     lines.push(`# ${name}`);
     lines.push(`# ${desc}`);
@@ -849,7 +955,10 @@ http.route({
 
     return new Response(lines.join("\n"), {
       status: 200,
-      headers: llmsTxtHeaders(),
+      headers: {
+        ...llmsTxtHeaders(),
+        ...canonicalLinkHeaders(componentLinks.detailUrl),
+      },
     });
   }),
 });
@@ -994,6 +1103,18 @@ http.route({
 
 http.route({
   path: "/api/llms.txt",
+  method: "OPTIONS",
+  handler: contentOptionsHandler(),
+});
+
+http.route({
+  path: "/api/llms-full.txt",
+  method: "OPTIONS",
+  handler: contentOptionsHandler(),
+});
+
+http.route({
+  path: "/api/components.json",
   method: "OPTIONS",
   handler: contentOptionsHandler(),
 });
@@ -1418,22 +1539,15 @@ http.route({
     if (result.response) return result.response;
     const { caller } = result;
 
-    const packages = await ctx.runQuery(
-      internal.packages._listApprovedPackages,
+    // Enabled categories in sidebar order, with the counts the sidebar shows
+    const enabled = await ctx.runQuery(
+      internal.packages._listEnabledCategoriesForAgents,
     );
-    const categoryCounts: Record<string, number> = {};
-    for (const pkg of packages) {
-      const cat = (pkg as any).category || "general";
-      categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
-    }
-
-    const categories = Object.entries(CATEGORY_LABELS).map(
-      ([slug, label]) => ({
-        slug,
-        label,
-        componentCount: categoryCounts[slug] || 0,
-      }),
-    );
+    const categories = enabled.map((cat) => ({
+      slug: cat.slug,
+      label: cat.label,
+      componentCount: cat.count,
+    }));
 
     await logApiRequest(ctx, request, caller, "categories", 200, startTime);
 
@@ -1478,8 +1592,10 @@ http.route({
           info: `${DIRECTORY_ORIGIN}/api/components/info`,
         },
         contentEndpoints: {
-          llmsTxt: `${DIRECTORY_ORIGIN}/components/llms.txt`,
-          markdownIndex: `${DIRECTORY_ORIGIN}/components.md`,
+          llmsTxt: `${DIRECTORY_URL}/llms.txt`,
+          llmsFullTxt: `${DIRECTORY_URL}/llms-full.txt`,
+          componentsJson: `${DIRECTORY_URL}/components.json`,
+          markdownIndex: `${DIRECTORY_URL}/components.md`,
         },
         authentication: {
           type: "bearer",
