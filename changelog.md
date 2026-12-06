@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Agent discovery phase 1: the directory can be read with a plain HTTP fetch (2026-12-06 01:05 UTC). Not deployed yet. Deploy Convex before Netlify.
+- Agent discovery phase 1: the directory can be read with a plain HTTP fetch (2026-12-06 01:05 UTC). Live on production since 2026-12-06 02:14 UTC.
   - `/components` and every `/components/categories/<slug>` page now carry their component list (name, link, description), the categories and the machine-readable file links in the first HTML response. Before, a fetch without JavaScript saw only "Loading components". The list is hidden and React replaces it on mount, so the page looks the same. Pages with a list are kept for an hour per edge node, one copy for every query string (`?q=`, utm tags); if the catalog can't be fetched within 1.5 seconds the page is served as before, without a list and uncached.
   - New `/components/llms-full.txt` with every component, and new `/components/components.json` with every component as JSON (slug, name, package, description, category, version, weekly downloads, install command and the page, markdown, llms.txt and skill URLs).
   - Component markdown starts with YAML frontmatter (name, package, slug, description, category, version, weekly downloads, install, npm, repository, canonical and file URLs, updated).
