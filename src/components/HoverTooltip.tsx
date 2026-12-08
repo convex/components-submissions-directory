@@ -72,25 +72,31 @@ export default function HoverTooltip({
   children,
   content,
   position = "bottom",
+  disabled = false,
 }: {
   children: ReactNode;
   content: string;
   position?: Side;
+  disabled?: boolean;
 }) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<Placement | null>(null);
 
-  const show = useCallback(() => setOpen(true), []);
+  const show = useCallback(() => {
+    if (!disabled) setOpen(true);
+  }, [disabled]);
   const hide = useCallback(() => {
     setOpen(false);
     setPlacement(null);
   }, []);
 
+  const isVisible = open && !disabled;
+
   // Measure after mount, before paint, then hide on scroll or resize
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!isVisible) return;
     const anchor = anchorRef.current;
     const tip = tipRef.current;
     if (!anchor || !tip) return;
@@ -103,7 +109,7 @@ export default function HoverTooltip({
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
     };
-  }, [open, position, hide]);
+  }, [isVisible, position, content, hide]);
 
   const vertical = placement?.side === "top" || placement?.side === "bottom";
 
@@ -117,7 +123,7 @@ export default function HoverTooltip({
       onBlur={hide}
     >
       {children}
-      {open &&
+      {isVisible &&
         createPortal(
           <div
             ref={tipRef}

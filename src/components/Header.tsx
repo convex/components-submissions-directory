@@ -14,24 +14,25 @@ import {
   BookOpen,
   ChartBar,
   Bell,
-  Rows,
+  ListBullets,
   SquaresFour,
 } from "@phosphor-icons/react";
 import { FileTextIcon } from "@radix-ui/react-icons";
 import { HeaderSearch } from "./HeaderSearch";
+import HoverTooltip from "./HoverTooltip";
+import type { DirectoryViewMode } from "../lib/viewMode";
 
 // Get base path for links (always /components)
 function useBasePath() {
   return "/components";
 }
 
-// Directory view mode shared with pages that opt into the header toggle
-export type DirectoryViewMode = "grid" | "list";
+export type { DirectoryViewMode };
 
 interface HeaderProps {
-  // Optional grid/list toggle rendered before the Directory nav link on
-  // desktop (next to the search icon on mobile). Only pages that pass both
-  // props (e.g. Directory) show the toggle; all other pages render unchanged.
+  // Optional card/list toggle rendered to the left of the search icon on
+  // desktop and mobile. Only pages that pass both props (Directory and
+  // CategoryPage) show the toggle; all other pages render unchanged.
   viewMode?: DirectoryViewMode;
   onViewModeChange?: (mode: DirectoryViewMode) => void;
 }
@@ -64,22 +65,27 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
   const markStatusRead = useMutation(api.notifications.markStatusNotificationRead);
   const markAllStatusRead = useMutation(api.notifications.markAllStatusNotificationsRead);
 
-  // Grid/list toggle button (only when the page opts in via props)
-  const renderViewToggle = () =>
-    viewMode && onViewModeChange ? (
-      <button
-        type="button"
-        onClick={() => onViewModeChange(viewMode === "grid" ? "list" : "grid")}
-        aria-label={
-          viewMode === "grid" ? "Switch to list view" : "Switch to grid view"
-        }
-        title={
-          viewMode === "grid" ? "Switch to list view" : "Switch to grid view"
-        }
-        className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors">
-        {viewMode === "grid" ? <Rows size={16} /> : <SquaresFour size={16} />}
-      </button>
-    ) : null;
+  // Card/list toggle button (only when the page opts in via props)
+  const renderViewToggle = () => {
+    if (!viewMode || !onViewModeChange) return null;
+    const label =
+      viewMode === "grid" ? "Switch to list view" : "Switch to card view";
+    return (
+      <HoverTooltip content={label} position="bottom">
+        <button
+          type="button"
+          onClick={() => onViewModeChange(viewMode === "grid" ? "list" : "grid")}
+          aria-label={label}
+          className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
+          {viewMode === "grid" ? (
+            <ListBullets size={16} />
+          ) : (
+            <SquaresFour size={16} />
+          )}
+        </button>
+      </HoverTooltip>
+    );
+  };
 
   const userItems = userFeed ?? [];
   const adminItems = adminFeed ?? [];
@@ -264,7 +270,6 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
 
             {/* Nav links (desktop) */}
             <nav className="hidden sm:flex items-center gap-5">
-              {renderViewToggle()}
               <a
                 href={basePath}
                 className="text-sm font-medium text-text-primary hover:text-text-secondary transition-colors">
@@ -321,6 +326,7 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
           <div className="flex items-center gap-3">
             {/* Desktop right nav */}
             <nav className="hidden sm:flex items-center gap-3">
+              {renderViewToggle()}
               <HeaderSearch />
               <a
                 href={`${basePath}/submit`}
@@ -329,71 +335,83 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
               </a>
               {isAuthenticated && user && (
                 <div ref={bellDesktopRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setBellOpen((v) => !v)}
-                    aria-label="Notifications"
-                    title="Notifications"
-                    className={`relative p-1.5 rounded-full transition-colors ${
-                      totalUnread > 0
-                        ? "hover:bg-bg-hover"
-                        : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
-                    }`}>
-                    {totalUnread > 0 ? (
-                      <Bell size={16} weight="fill" color="#E05C35" />
-                    ) : (
-                      <Bell size={16} />
-                    )}
-                    {totalUnread > 0 && (
-                      <span
-                        className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-white text-[10px] font-medium flex items-center justify-center"
-                        style={{ backgroundColor: "#E05C35" }}>
-                        {totalUnread > 99 ? "99+" : totalUnread}
-                      </span>
-                    )}
-                  </button>
+                  <HoverTooltip
+                    content="Notifications"
+                    position="bottom"
+                    disabled={bellOpen}>
+                    <button
+                      type="button"
+                      onClick={() => setBellOpen((v) => !v)}
+                      aria-label="Notifications"
+                      className={`relative p-1.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40 ${
+                        totalUnread > 0
+                          ? "hover:bg-bg-hover"
+                          : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
+                      }`}>
+                      {totalUnread > 0 ? (
+                        <Bell size={16} weight="fill" color="#E05C35" />
+                      ) : (
+                        <Bell size={16} />
+                      )}
+                      {totalUnread > 0 && (
+                        <span
+                          className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-white text-[10px] font-medium flex items-center justify-center"
+                          style={{ backgroundColor: "#E05C35" }}>
+                          {totalUnread > 99 ? "99+" : totalUnread}
+                        </span>
+                      )}
+                    </button>
+                  </HoverTooltip>
                   {bellOpen && renderBellDropdown()}
                 </div>
               )}
               <div className="w-px h-4 bg-border mx-1" />
-              <a
-                href="https://convex.dev/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                title="Convex Home">
-                <House size={16} />
-              </a>
-              <a
-                href="https://docs.convex.dev/components"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                title="Documentation">
-                <FileTextIcon className="w-4 h-4" />
-              </a>
-              <a
-                href="https://github.com/convex/convex-backend"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                title="GitHub">
-                <GithubLogo size={16} />
-              </a>
-              <a
-                href="https://discord.gg/convex"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                title="Discord">
-                <DiscordLogo size={16} />
-              </a>
+              <HoverTooltip content="Convex Home" position="bottom">
+                <a
+                  href="https://convex.dev/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Convex Home"
+                  className="inline-flex p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
+                  <House size={16} />
+                </a>
+              </HoverTooltip>
+              <HoverTooltip content="Documentation" position="bottom">
+                <a
+                  href="https://docs.convex.dev/components"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Documentation"
+                  className="inline-flex p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
+                  <FileTextIcon className="w-4 h-4" />
+                </a>
+              </HoverTooltip>
+              <HoverTooltip content="GitHub" position="bottom">
+                <a
+                  href="https://github.com/convex/convex-backend"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="GitHub"
+                  className="inline-flex p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
+                  <GithubLogo size={16} />
+                </a>
+              </HoverTooltip>
+              <HoverTooltip content="Discord" position="bottom">
+                <a
+                  href="https://discord.gg/convex"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Discord"
+                  className="inline-flex p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
+                  <DiscordLogo size={16} />
+                </a>
+              </HoverTooltip>
             </nav>
 
-            {/* Mobile search (always visible on mobile) */}
+            {/* Mobile view toggle + search (always visible on mobile) */}
             <div className="sm:hidden flex items-center gap-1">
-              <HeaderSearch />
               {renderViewToggle()}
+              <HeaderSearch />
             </div>
 
             {/* Mobile bell (always visible on mobile so the badge is reachable) */}

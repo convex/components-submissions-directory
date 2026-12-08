@@ -1,9 +1,15 @@
 // Category landing page at /components/categories/:slug
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ComponentCard } from "../components/ComponentCard";
+import { ComponentListRow } from "../components/ComponentListRow";
 import { CategorySidebar } from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
 import Header from "../components/Header";
+import {
+  getStoredViewMode,
+  storeViewMode,
+  type DirectoryViewMode,
+} from "../lib/viewMode";
 import { setPageTitle, setPageDescription } from "../lib/seo";
 import {
   CATALOG_REFRESH_AFTER_MS,
@@ -61,6 +67,8 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
   );
   const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? "");
   const [sortBy, setSortBy] = useState<SortBy>(restored?.sortBy ?? "downloads");
+  const [viewMode, setViewMode] =
+    useState<DirectoryViewMode>(getStoredViewMode);
   const [sortOpen, setSortOpen] = useState(false);
   const [gridColumns, setGridColumns] = useState<number>(getGridColumnCount);
   const [currentPage, setCurrentPage] = useState(restored?.currentPage ?? 1);
@@ -148,6 +156,10 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
       showAllTimeDownloads: false,
     },
   );
+  // Global admin toggle: show thumbnails on list-view rows (default off)
+  const [listViewSettings, setListViewSettings] = useState<{
+    showListViewThumbnails: boolean;
+  }>(cached?.data.listViewSettings ?? { showListViewThumbnails: false });
 
   const applyData = useCallback((data: DirectoryPageData) => {
     // Cards are about to render: fetch the component page chunk once the
@@ -157,6 +169,9 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
     setCategories(data.categories);
     setComponents(data.components);
     setDownloadsDisplay(data.downloadsDisplay);
+    setListViewSettings(
+      data.listViewSettings ?? { showListViewThumbnails: false },
+    );
   }, []);
 
   const fetchGeneration = useRef(0);
@@ -270,6 +285,14 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
       )
     : null;
 
+  // Persist card/list choice so it stays in sync with the main directory
+  const handleViewModeChange = (mode: DirectoryViewMode) => {
+    setViewMode(mode);
+    storeViewMode(mode);
+  };
+
+  const isListView = viewMode === "list";
+
   const clearSearch = () => {
     setSearchTerm("");
     setCurrentPage(1);
@@ -304,7 +327,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      <Header />
+      <Header viewMode={viewMode} onViewModeChange={handleViewModeChange} />
 
       {/* Breadcrumb */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
@@ -532,21 +555,35 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               ))}
             </div>
 
-            {/* Loading state */}
-            {!components && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="rounded-lg bg-white p-4 animate-pulse"
-                  >
-                    <div className="h-4 bg-bg-secondary rounded w-3/4 mb-2" />
-                    <div className="h-3 bg-bg-secondary rounded w-full mb-1" />
-                    <div className="h-3 bg-bg-secondary rounded w-2/3" />
-                  </div>
-                ))}
-              </div>
-            )}
+            {/* Loading state: mirrors the active layout (cards or list rows) */}
+            {!components &&
+              (isListView ? (
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white shadow-sm animate-pulse">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="px-3 py-3">
+                      <div className="h-4 bg-bg-secondary rounded w-1/3 mb-2" />
+                      <div className="h-3 bg-bg-secondary rounded w-2/3 mb-2" />
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-4 w-4 bg-bg-secondary rounded-full" />
+                        <div className="h-3 bg-bg-secondary rounded w-20" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="rounded-lg bg-white p-4 animate-pulse"
+                    >
+                      <div className="h-4 bg-bg-secondary rounded w-3/4 mb-2" />
+                      <div className="h-3 bg-bg-secondary rounded w-full mb-1" />
+                      <div className="h-3 bg-bg-secondary rounded w-2/3" />
+                    </div>
+                  ))}
+                </div>
+              ))}
 
             {/* No results */}
             {components && filteredComponents.length === 0 && (
@@ -569,43 +606,79 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               </div>
             )}
 
-            {/* Component grid */}
+            {/* Component grid or list */}
             {components && paginatedComponents.length > 0 && (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                  {paginatedComponents.map((comp) => (
-                    <ComponentCard
-                      key={comp._id}
-                      name={comp.name}
-                      componentName={comp.componentName}
-                      slug={comp.slug}
-                      shortDescription={comp.shortDescription}
-                      description={comp.description}
-                      category={comp.category}
-                      thumbnailUrl={comp.thumbnailUrl}
-                      showThumbnail={
-                        !categoryData?.hideThumbnails &&
-                        (categoryData?.showAllThumbnails ||
-                          !comp.hideThumbnailInCategory)
-                      }
-                      authorUsername={comp.authorUsername}
-                      authorAvatar={comp.authorAvatar}
-                      weeklyDownloads={comp.weeklyDownloads}
-                      allTimeDownloads={comp.allTimeDownloads}
-                      showWeeklyDownloads={downloadsDisplay.showWeeklyDownloads}
-                      showAllTimeDownloads={
-                        downloadsDisplay.showAllTimeDownloads
-                      }
-                      convexVerified={comp.convexVerified}
-                      communitySubmitted={comp.communitySubmitted}
-                      curatedBadges={comp.curatedBadges}
-                      featured={comp.featured}
-                      npmUrl={comp.npmUrl}
-                      repositoryUrl={comp.repositoryUrl}
-                      className={directoryCardHoverClass}
-                    />
-                  ))}
-                </div>
+                {isListView ? (
+                  <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                    {paginatedComponents.map((comp) => (
+                      <ComponentListRow
+                        key={comp._id}
+                        name={comp.name}
+                        componentName={comp.componentName}
+                        slug={comp.slug}
+                        shortDescription={comp.shortDescription}
+                        description={comp.description}
+                        category={comp.category}
+                        thumbnailUrl={comp.thumbnailUrl}
+                        showThumbnail={listViewSettings.showListViewThumbnails}
+                        authorUsername={comp.authorUsername}
+                        authorAvatar={comp.authorAvatar}
+                        weeklyDownloads={comp.weeklyDownloads}
+                        allTimeDownloads={comp.allTimeDownloads}
+                        showWeeklyDownloads={
+                          downloadsDisplay.showWeeklyDownloads
+                        }
+                        showAllTimeDownloads={
+                          downloadsDisplay.showAllTimeDownloads
+                        }
+                        convexVerified={comp.convexVerified}
+                        communitySubmitted={comp.communitySubmitted}
+                        curatedBadges={comp.curatedBadges}
+                        featured={comp.featured}
+                        npmUrl={comp.npmUrl}
+                        repositoryUrl={comp.repositoryUrl}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {paginatedComponents.map((comp) => (
+                      <ComponentCard
+                        key={comp._id}
+                        name={comp.name}
+                        componentName={comp.componentName}
+                        slug={comp.slug}
+                        shortDescription={comp.shortDescription}
+                        description={comp.description}
+                        category={comp.category}
+                        thumbnailUrl={comp.thumbnailUrl}
+                        showThumbnail={
+                          !categoryData?.hideThumbnails &&
+                          (categoryData?.showAllThumbnails ||
+                            !comp.hideThumbnailInCategory)
+                        }
+                        authorUsername={comp.authorUsername}
+                        authorAvatar={comp.authorAvatar}
+                        weeklyDownloads={comp.weeklyDownloads}
+                        allTimeDownloads={comp.allTimeDownloads}
+                        showWeeklyDownloads={
+                          downloadsDisplay.showWeeklyDownloads
+                        }
+                        showAllTimeDownloads={
+                          downloadsDisplay.showAllTimeDownloads
+                        }
+                        convexVerified={comp.convexVerified}
+                        communitySubmitted={comp.communitySubmitted}
+                        curatedBadges={comp.curatedBadges}
+                        featured={comp.featured}
+                        npmUrl={comp.npmUrl}
+                        repositoryUrl={comp.repositoryUrl}
+                        className={directoryCardHoverClass}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {/* Pagination */}
                 {totalPages > 1 && (

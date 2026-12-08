@@ -4,7 +4,12 @@ import { ComponentCard } from "../components/ComponentCard";
 import { ComponentListRow } from "../components/ComponentListRow";
 import { CategorySidebar } from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
-import Header, { type DirectoryViewMode } from "../components/Header";
+import Header from "../components/Header";
+import {
+  getStoredViewMode,
+  storeViewMode,
+  type DirectoryViewMode,
+} from "../lib/viewMode";
 import { FAQSection } from "../components/FAQSection";
 import { AuthoringBanner } from "../components/AuthoringBanner";
 import { setPageTitle, setPageDescription } from "../lib/seo";
@@ -49,19 +54,6 @@ interface DirectoryHistoryState {
 }
 const DIRECTORY_HISTORY_KEY = "directory";
 
-// Restore the last chosen grid/list view (grid is the default)
-const VIEW_MODE_STORAGE_KEY = "directoryViewMode";
-const getInitialViewMode = (): DirectoryViewMode => {
-  if (typeof window === "undefined") return "grid";
-  try {
-    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "list"
-      ? "list"
-      : "grid";
-  } catch {
-    return "grid";
-  }
-};
-
 export default function Directory() {
   const [restored] = useState(() =>
     readEntryState<DirectoryHistoryState>(DIRECTORY_HISTORY_KEY),
@@ -73,7 +65,7 @@ export default function Directory() {
     () => restored?.sortBy ?? "downloads",
   );
   const [viewMode, setViewMode] =
-    useState<DirectoryViewMode>(getInitialViewMode);
+    useState<DirectoryViewMode>(getStoredViewMode);
   const [sortOpen, setSortOpen] = useState(false);
   const [gridColumns, setGridColumns] = useState<number>(getGridColumnCount);
   const [visibleBySection, setVisibleBySection] = useState<
@@ -347,11 +339,7 @@ export default function Directory() {
   // Persist grid/list choice so it sticks across visits
   const handleViewModeChange = (mode: DirectoryViewMode) => {
     setViewMode(mode);
-    try {
-      localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
-    } catch {
-      // Storage unavailable (private mode); keep in-memory state only
-    }
+    storeViewMode(mode);
   };
 
   const showFeatured = !searchTerm.trim() && featured && featured.length > 0;

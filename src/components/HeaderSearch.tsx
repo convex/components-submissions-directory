@@ -6,6 +6,7 @@ import { api } from "../../convex/_generated/api";
 import { MagnifyingGlass, ArrowRight } from "@phosphor-icons/react";
 import { CheckCircledIcon } from "@radix-ui/react-icons";
 import { navigate } from "../lib/router";
+import HoverTooltip from "./HoverTooltip";
 
 const BASE_PATH = "/components";
 const MIN_CHARS = 2;
@@ -127,18 +128,22 @@ export function HeaderSearch() {
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={toggleOpen}
-        aria-label="Search components"
-        title="Search components (Cmd+K)"
-        className={`p-1.5 rounded-full transition-colors ${
-          open
-            ? "bg-bg-hover text-text-primary"
-            : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
-        }`}>
-        <MagnifyingGlass size={16} />
-      </button>
+      <HoverTooltip
+        content="Search components (Cmd+K)"
+        position="bottom"
+        disabled={open}>
+        <button
+          type="button"
+          onClick={toggleOpen}
+          aria-label="Search components"
+          className={`p-1.5 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40 ${
+            open
+              ? "bg-bg-hover text-text-primary"
+              : "text-text-secondary hover:text-text-primary hover:bg-bg-hover"
+          }`}>
+          <MagnifyingGlass size={16} />
+        </button>
+      </HoverTooltip>
 
       {open && (
         <div className="fixed sm:absolute left-1/2 sm:left-auto -translate-x-1/2 sm:translate-x-0 sm:right-0 top-[70px] sm:top-full mt-0 sm:mt-2 w-[calc(100vw-1rem)] sm:w-96 max-w-md rounded-lg border border-border bg-white shadow-lg z-50 overflow-hidden">

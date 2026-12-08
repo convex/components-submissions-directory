@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Unified header icon tooltips using `HoverTooltip` (2026-12-08 23:16 UTC)
+  - Replaced native browser `title` attributes on `HeaderSearch`, the desktop Notifications bell, and the Convex Home, Documentation, GitHub, and Discord header links with the portal `HoverTooltip` component (`position="bottom"`).
+  - Added an optional `disabled` prop to `HoverTooltip` so search and notification tooltips stay hidden while their dropdown panels are open, and added `aria-label` attributes to the icon-only external links.
+  - Files: `src/components/HoverTooltip.tsx`, `src/components/HeaderSearch.tsx`, `src/components/Header.tsx`.
+
+- Card/list view toggle moved left of the header search icon and enabled on category pages (2026-12-08 22:08 UTC)
+  - Moved the view toggle button out of the desktop left nav (and from after search on mobile) to sit directly to the left of the header search icon on both desktop and mobile.
+  - Replaced the native browser `title` tooltip with the app's portal `HoverTooltip` (`"Switch to list view"` / `"Switch to card view"`) and updated `HoverTooltip` to re-measure when `content` changes while open.
+  - Switched the list-view icon from Phosphor `Rows` to `ListBullets` (paired with `SquaresFour` for card view).
+  - Enabled card/list view on `/components/categories/:slug` (`CategoryPage.tsx`) with `ComponentListRow`, a list-shaped loading skeleton, `showListViewThumbnails` support, and shared `localStorage` persistence via `src/lib/viewMode.ts`.
+  - Synced the `index.html` first-paint static shell icon, position, and `data-shell-view="list"` flag for both directory and category routes.
+  - Files: `src/lib/viewMode.ts` (new), `src/components/Header.tsx`, `src/components/HoverTooltip.tsx`, `src/pages/Directory.tsx`, `src/pages/CategoryPage.tsx`, `index.html`, `prds/view-toggle-position-and-category.md` (new).
+
 ### Added
 
 - MCP block on every component page (2026-12-06 04:14 UTC). "Use with agents and CLI" now starts with two steps: the MCP server URL with a Copy URL button, then a ready prompt that asks the agent to pull that component's install guide through the server. It works in any MCP client. The block shows only while the MCP server is turned on in Admin > API.

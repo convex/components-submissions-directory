@@ -467,12 +467,12 @@ Custom WorkOS Connect OAuth PKCE provider. Handles authorize redirect, callback 
 
 ### `src/components/Header.tsx`
 
-Shared header component with auth state management. Uses `useAuth()` from `src/lib/auth` for auth state and sign in/out, and `useQuery(api.auth.loggedInUser)` for user data. Accepts optional `viewMode` / `onViewModeChange` props (exports the `DirectoryViewMode` type); when both are passed (only the Directory does), a Phosphor `Rows`/`SquaresFour` toggle button renders before the "Directory" link in the desktop left nav (and next to the search icon on mobile) to switch between grid and list layouts. Features:
+Shared header component with auth state management. Uses `useAuth()` from `src/lib/auth` for auth state and sign in/out, and `useQuery(api.auth.loggedInUser)` for user data. Accepts optional `viewMode` / `onViewModeChange` props (re-exports the `DirectoryViewMode` type from `src/lib/viewMode.ts`); when both are passed (`Directory` and `CategoryPage`), a Phosphor `ListBullets`/`SquaresFour` toggle button wrapped in `HoverTooltip` (no native browser `title`) renders directly to the left of `HeaderSearch` on both desktop and mobile to switch between card and list layouts. Features:
 - Floating pill design with `rounded-full`, white/95 background, backdrop blur, and shadow
 - Convex wordmark logo (black SVG, 70px height)
 - Navigation links (Directory, Build, Test, Submit) with medium font weight. Build is an external link to `https://docs.convex.dev/components/overview` (new tab) shown in both the desktop nav and the mobile dropdown. Test opens the Component Preflight Check at `/components/submit/check` for everyone, signed in or not
 - Admin-only navigation links (Submissions, Admin, Docs, Dashboard) visible only to @convex.dev users
-- Social icons (GitHub, Discord) and Docs icon linking to external resources
+- Social icons (GitHub, Discord) and Docs/Home icons linking to external resources, each wrapped in `HoverTooltip` with `aria-label` (no native browser `title` tooltips)
 - User menu with avatar, My Submissions link, and Sign Out button
 - Notifications bell (Phosphor `Bell`) placed right of the Submit link and in the mobile header row. Default state is an outline bell matching the other header icon styling (`text-text-secondary hover:text-text-primary`, size 16). When unread items exist, the bell switches to a filled `#E05C35` icon and renders a count badge. Opens a dropdown with three sections: "Status updates" (current user's unread review status changes with per-status copy and colored dots, marked read on click, with a "Mark all read" button), "Messages from Convex Team" (current user's unread admin replies) and, for admins only, "Incoming messages" (unread submitter messages across all components). Each item links to `/components/profile#pkg-<id>` (user) or `/components/submissions/admin#pkg-<id>` (admin). Powered by `api.notifications.getMyStatusNotifications`, `api.packages.getMyUnreadAdminRepliesByPackage`, and `api.packages.getAdminUnreadMessagesByPackage`.
 - Header search (`HeaderSearch`) rendered in the desktop right nav and as an always-visible mobile control
@@ -523,7 +523,8 @@ Component directory listing page at `/components/`. Supports a grid/list view to
 ### `src/pages/CategoryPage.tsx`
 
 Category landing page at `/components/categories/:slug`. Features:
-- Shared Header component
+- Shared Header component with card/list view toggle (`viewMode` persisted via `src/lib/viewMode.ts`, synced with `Directory`)
+- Paginated component grid or compact `ComponentListRow` list (24 per page) with matching loading skeletons and `showListViewThumbnails` support
 - "For Agents" section at the bottom linking to `<slug>-llms.txt` and `<slug>.md` (via `buildCategoryClientUrls`), plus the full directory files
 - Breadcrumb navigation (`Components / {CategoryLabel}`)
 - Category title, description, and component counts (total and verified)
@@ -749,7 +750,11 @@ Row action menu for admin tables. Renders in a portal on `document.body` with fi
 
 ### `src/components/HoverTooltip.tsx`
 
-Shared hover and focus tooltip used by `Admin.tsx` and `Submit.tsx`. Mounts in a portal only while active, flips to the opposite side when the preferred side doesn't fit, clamps to the viewport, and keeps the arrow pointed at the trigger.
+Shared hover and focus tooltip used by `Header.tsx`, `HeaderSearch.tsx`, `Admin.tsx`, and `Submit.tsx`. Mounts in a portal only while active, supports an optional `disabled` prop (used to hide tooltips while a trigger's dropdown is open), flips to the opposite side when the preferred side doesn't fit, clamps to the viewport, re-measures when `content` changes while open, and keeps the arrow pointed at the trigger.
+
+### `src/lib/viewMode.ts`
+
+Shared `DirectoryViewMode` (`"grid" | "list"`) type and `localStorage` helpers (`getStoredViewMode`, `storeViewMode`) used by `Directory.tsx` and `CategoryPage.tsx` so card/list view stays in sync across both pages.
 
 ### `src/components/admin/UserAvatar.tsx`
 
