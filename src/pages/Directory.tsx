@@ -10,6 +10,7 @@ import {
   storeViewMode,
   type DirectoryViewMode,
 } from "../lib/viewMode";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FAQSection } from "../components/FAQSection";
 import { AuthoringBanner } from "../components/AuthoringBanner";
 import { setPageTitle, setPageDescription } from "../lib/seo";
@@ -30,6 +31,7 @@ type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 const getGridColumnCount = (): number => {
   if (typeof window === "undefined") return 4;
@@ -74,7 +76,6 @@ export default function Directory() {
   const desktopSortRef = useRef<HTMLDivElement>(null);
   const mobileSortRef = useRef<HTMLDivElement>(null);
   const groupedCardsPerLoad = 12;
-  const flatCardsPerLoad = gridColumns * 3;
   const featuredFirstRowCount = 3;
   const featuredExtraPerLoad = 8;
   // Close sort dropdown on outside click
@@ -136,7 +137,7 @@ export default function Directory() {
     const saved = readEntryState<DirectoryHistoryState>(DIRECTORY_HISTORY_KEY);
     const nextSearchTerm =
       saved?.searchTerm ?? new URLSearchParams(search).get("q") ?? "";
-    const nextSortBy = saved?.sortBy ?? "downloads";
+    const nextSortBy = saved?.sortBy ?? sortBy;
     restoredControls.current = {
       searchTerm: nextSearchTerm,
       sortBy: nextSortBy,
@@ -144,7 +145,8 @@ export default function Directory() {
     setSearchTerm(nextSearchTerm);
     setSortBy(nextSortBy);
     setVisibleBySection(saved?.visibleBySection ?? {});
-  }, [entryKey, search]);
+  }, [entryKey, search, sortBy]);
+  const showAll = new URLSearchParams(search).get("show") === "all";
 
   // One-shot fetches for public catalog data (no reactive subscription
   // overhead). A catalog loaded earlier in this session renders straight away.
@@ -326,6 +328,7 @@ export default function Directory() {
     return filteredComponents;
   }, [filteredComponents]);
 
+  const flatCardsPerLoad = showAll ? 24 : gridColumns * 3;
   const flatVisibleCount = visibleBySection["flat"] ?? flatCardsPerLoad;
   const hasMoreFlatResults = displayComponents.length > flatVisibleCount;
 
@@ -342,7 +345,8 @@ export default function Directory() {
     storeViewMode(mode);
   };
 
-  const showFeatured = !searchTerm.trim() && featured && featured.length > 0;
+  const showFeatured =
+    !searchTerm.trim() && !showAll && featured && featured.length > 0;
   const directoryCardHoverClass =
     "hover:bg-[rgb(246_238_219/var(--tw-bg-opacity,1))]";
   const isListView = viewMode === "list";
@@ -385,8 +389,8 @@ export default function Directory() {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      {/* Global header with auth + grid/list view toggle */}
-      <Header viewMode={viewMode} onViewModeChange={handleViewModeChange} />
+      {/* Global header with auth */}
+      <Header />
 
       {/* Page header: compact one-line title + inline subtitle to reduce whitespace */}
       <header>
@@ -397,6 +401,9 @@ export default function Directory() {
           <p className="text-sm text-text-secondary">
             Open-source building blocks for your Convex app
           </p>
+          <div className="hidden lg:block ml-auto">
+            <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
+          </div>
         </div>
       </header>
 
@@ -500,6 +507,7 @@ export default function Directory() {
                     selectedCategory={null}
                     onSelectCategory={() => {}}
                     linkMode={true}
+                    showAll={showAll}
                   />
                 )}
               </div>
@@ -509,7 +517,7 @@ export default function Directory() {
           {/* Main content: featured + grid */}
           <main className="flex-1 min-w-0">
             {/* Mobile: search + sort row */}
-            <div className="lg:hidden flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
@@ -566,13 +574,24 @@ export default function Directory() {
                   </div>
                 )}
               </div>
+              <ViewModeToggle
+                value={viewMode}
+                onChange={handleViewModeChange}
+                className="ml-auto"
+              />
             </div>
 
             {/* Mobile category pills */}
             <div className="lg:hidden flex gap-2 overflow-x-auto pb-4 mb-4 -mx-1 px-1">
               <a
                 href={DIRECTORY_ROOT_HREF}
-                className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-text-primary text-white"
+                className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${showAll ? "bg-bg-secondary text-text-secondary hover:bg-bg-hover" : "bg-text-primary text-white"}`}
+              >
+                Featured
+              </a>
+              <a
+                href={ALL_COMPONENTS_HREF}
+                className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${showAll ? "bg-text-primary text-white" : "bg-bg-secondary text-text-secondary hover:bg-bg-hover"}`}
               >
                 All
               </a>
@@ -759,7 +778,8 @@ export default function Directory() {
             {/* Grouped by category when no search/filter, otherwise flat grid */}
             {components &&
             displayComponents.length > 0 &&
-            !searchTerm.trim() ? (
+            !searchTerm.trim() &&
+            !showAll ? (
               <>
                 {categoryItems.map((cat) => {
                   const catComponents = displayComponents.filter(

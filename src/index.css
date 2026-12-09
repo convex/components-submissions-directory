@@ -527,6 +527,17 @@ html[data-shell-cached] .shell-cards {
   content: var(--shell-slug);
 }
 
+/* Highlights the layout the visitor last chose in the shell's grid/list
+   switch. On the All list, highlights the All pill instead of Featured. */
+html:not([data-shell-view="list"]) .shell-toggle-grid,
+html[data-shell-view="list"] .shell-toggle-list,
+html[data-shell-all] .shell-pill-all {
+  @apply bg-text-primary text-white;
+}
+html[data-shell-all] .shell-pill-featured {
+  @apply bg-transparent text-text-secondary;
+}
+
 /* Class lists the shell repeats, kept here so the HTML (fetched on every
    visit) stays small. Each one copies the classes of the element it stands
    in for: the inputs in SearchBar.tsx, and the sort buttons and loading
@@ -537,6 +548,12 @@ html[data-shell-cached] .shell-cards {
   }
   .shell-sort {
     @apply flex items-center gap-2 text-sm bg-bg-primary rounded-md px-3 py-1.5 text-text-primary focus:outline-none focus:ring-1 focus:ring-button cursor-pointer border transition-colors;
+  }
+  .shell-toggle {
+    @apply inline-flex shrink-0 gap-0.5 rounded-full border border-border bg-white p-0.5;
+  }
+  .shell-toggle > span {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium text-text-secondary;
   }
   .shell-grid {
     @apply grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3;

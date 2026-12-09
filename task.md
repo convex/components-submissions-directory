@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-09 00:32 UTC. Replaced the header grid/list button with a Grid | List switch next to the results (directory and category pages), renamed the sidebar's "All" to "Featured", and added an All list at `/components?show=all`.
+
 Session updates complete on 2026-12-08 23:16 UTC. Swapped the remaining native `title` tooltips on header icon controls (`HeaderSearch`, desktop Notifications bell, and the Convex Home, Documentation, GitHub, and Discord links) to the portal `HoverTooltip` component with an optional `disabled` prop so tooltips stay hidden while the search or notifications dropdown is open, and added `aria-label` attributes to the external icon links. `npx tsc -b --pretty false` and `npm run build` pass.
 
 Session updates complete on 2026-12-08 22:08 UTC. Moved the card/list view toggle button to the left of the header search icon (desktop and mobile), replaced the native `title` attribute with the portal-based `HoverTooltip` ("Switch to list view" / "Switch to card view"), swapped the list icon from `Rows` to `ListBullets` (paired with `SquaresFour`), enabled the same persisted card/list view on category pages (`CategoryPage.tsx`) via shared `src/lib/viewMode.ts` helpers, and synced the `index.html` static shell. `npx tsc -b --pretty false` and `npm run build` pass. PRD: `prds/view-toggle-position-and-category.md`.

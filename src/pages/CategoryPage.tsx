@@ -10,6 +10,7 @@ import {
   storeViewMode,
   type DirectoryViewMode,
 } from "../lib/viewMode";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { setPageTitle, setPageDescription } from "../lib/seo";
 import {
   CATALOG_REFRESH_AFTER_MS,
@@ -37,6 +38,7 @@ type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 interface CategoryPageProps {
   categorySlug: string;
@@ -327,7 +329,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      <Header viewMode={viewMode} onViewModeChange={handleViewModeChange} />
+      <Header />
 
       {/* Breadcrumb */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
@@ -348,6 +350,9 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
       {/* Page header */}
       <header>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4">
+          <div className="hidden lg:block float-right ml-4">
+            <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
+          </div>
           <h1 className="text-2xl font-semibold text-text-primary mb-1">
             {categoryData?.label || categorySlug}
           </h1>
@@ -473,7 +478,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
           {/* Main content */}
           <main className="flex-1 min-w-0">
             {/* Mobile: search + sort row */}
-            <div className="lg:hidden flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
@@ -530,12 +535,23 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   </div>
                 )}
               </div>
+              <ViewModeToggle
+                value={viewMode}
+                onChange={handleViewModeChange}
+                className="ml-auto"
+              />
             </div>
 
             {/* Mobile category chips */}
             <div className="lg:hidden flex gap-2 overflow-x-auto pb-4 mb-4 -mx-1 px-1">
               <a
                 href={DIRECTORY_ROOT_HREF}
+                className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-bg-secondary text-text-secondary"
+              >
+                Featured
+              </a>
+              <a
+                href={ALL_COMPONENTS_HREF}
                 className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-bg-secondary text-text-secondary"
               >
                 All

@@ -10,24 +10,28 @@ interface CategorySidebarProps {
     count: number;
     verifiedCount: number;
     derived?: boolean;
+    curated?: boolean;
   }>;
   selectedCategory: string | null;
   onSelectCategory: (category: string | null) => void;
   linkMode?: boolean;
+  showAll?: boolean;
 }
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 export function CategorySidebar({
   categories,
   selectedCategory,
   onSelectCategory,
   linkMode = false,
+  showAll = false,
 }: CategorySidebarProps) {
-  // Derived categories overlap the others, so they are left out of the "All" total.
+  // Derived and curated categories overlap the others, so they are left out of the "All" total.
   const totalCount = categories.reduce(
-    (sum, c) => (c.derived ? sum : sum + c.count),
+    (sum, c) => (c.derived || c.curated ? sum : sum + c.count),
     0,
   );
 
@@ -50,11 +54,23 @@ export function CategorySidebar({
       </h2>
       <ul className="space-y-0.5">
         <li>
+          <a
+            href={DIRECTORY_ROOT_HREF}
+            className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+              selectedCategory === null && !showAll
+                ? "bg-text-primary text-white font-medium"
+                : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+            }`}
+          >
+            Featured
+          </a>
+        </li>
+        <li>
           {linkMode ? (
             <a
-              href={DIRECTORY_ROOT_HREF}
+              href={ALL_COMPONENTS_HREF}
               className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-                selectedCategory === null
+                selectedCategory === null && showAll
                   ? "bg-text-primary text-white font-medium"
                   : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
               }`}
