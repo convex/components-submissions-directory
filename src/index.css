@@ -540,9 +540,8 @@ html[data-shell-all] .shell-pill-featured {
 
 /* Class lists the shell repeats, kept here so the HTML (fetched on every
    visit) stays small. Each one copies the classes of the element it stands
-   in for: the inputs in SearchBar.tsx, the grid/list switch in
-   ViewModeToggle.tsx, and the sort buttons and loading cards in
-   Directory.tsx and CategoryPage.tsx. */
+   in for: the inputs in SearchBar.tsx, and the sort buttons and loading
+   cards in Directory.tsx and CategoryPage.tsx. */
 @layer components {
   .shell-input {
     @apply w-full pl-9 pr-8 py-2 text-sm rounded-lg bg-white border border-border focus:outline-none focus:ring-1 focus:ring-button transition-colors placeholder:text-text-secondary;

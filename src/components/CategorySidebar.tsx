@@ -20,7 +20,7 @@ interface CategorySidebarProps {
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
-export const ALL_COMPONENTS_HREF = "/components?show=all";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 export function CategorySidebar({
   categories,

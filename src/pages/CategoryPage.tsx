@@ -2,10 +2,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ComponentCard } from "../components/ComponentCard";
 import { ComponentListRow } from "../components/ComponentListRow";
-import {
-  ALL_COMPONENTS_HREF,
-  CategorySidebar,
-} from "../components/CategorySidebar";
+import { CategorySidebar } from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
 import Header from "../components/Header";
 import {
@@ -41,6 +38,7 @@ type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 interface CategoryPageProps {
   categorySlug: string;

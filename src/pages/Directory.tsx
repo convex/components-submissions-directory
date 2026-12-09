@@ -2,10 +2,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ComponentCard } from "../components/ComponentCard";
 import { ComponentListRow } from "../components/ComponentListRow";
-import {
-  ALL_COMPONENTS_HREF,
-  CategorySidebar,
-} from "../components/CategorySidebar";
+import { CategorySidebar } from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
 import Header from "../components/Header";
 import {
@@ -34,6 +31,7 @@ type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
+const ALL_COMPONENTS_HREF = "/components?show=all";
 
 const getGridColumnCount = (): number => {
   if (typeof window === "undefined") return 4;
@@ -129,9 +127,8 @@ export default function Directory() {
   });
 
   // Moving between directory history entries while it stays mounted (the
-  // header search or the Featured and All links push a new entry, then
-  // Back/Forward): restore that entry's saved controls, or start from its ?q=
-  // and the current sort if it has none
+  // header search or the All link push a new entry, then Back/Forward):
+  // restore that entry's saved controls, or start from its ?q= if it has none
   const { pathname, search, entryKey } = useLocation();
   const lastEntryKey = useRef(entryKey);
   useEffect(() => {

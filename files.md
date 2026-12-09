@@ -782,7 +782,7 @@ Component card for directory listing. Shows thumbnail, name, description, downlo
 
 ### `src/components/CategorySidebar.tsx`
 
-Category filter sidebar for the directory and category pages. Uses category totals from `listCategories` and accepts verified counts in the query contract for consistency with admin category metrics. Supports `linkMode` prop: when false (default), categories trigger `onSelectCategory` callback for in-page filtering; when true, categories render as links to `/components/categories/:slug`. The list starts with "Featured" (`/components`) and "All" (`ALL_COMPONENTS_HREF`, `/components?show=all`).
+Category filter sidebar for the directory page. Uses category totals from `listCategories` and accepts verified counts in the query contract for consistency with admin category metrics. Supports `linkMode` prop: when false (default), categories trigger `onSelectCategory` callback for in-page filtering; when true, categories render as links to `/components/categories/:slug`. The list starts with "Featured" (`/components`) and "All" (`/components?show=all`).
 
 ### `src/components/ViewModeToggle.tsx`
 
