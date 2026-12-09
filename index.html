@@ -206,8 +206,6 @@
           return;
         }
         root.setAttribute("data-shell", "directory");
-        // Makes the shell highlight the All pill on the All list
-        // (ALL_COMPONENTS_HREF in CategorySidebar.tsx)
         if (/[?&]show=all(&|$)/.test(location.search)) {
           root.setAttribute("data-shell-all", "");
         }
@@ -271,24 +269,20 @@
 </div>
 </div>
 </div></header>
-<header class="shell-directory"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex items-center justify-between gap-4">
-<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+<header class="shell-directory"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
 <div class="text-xl font-semibold text-text-primary">Components</div>
 <p class="text-sm text-text-secondary">Open-source building blocks for your Convex app</p>
-</div>
-<div class="hidden lg:block" aria-hidden="true" inert><span class="shell-toggle"><span class="shell-toggle-grid"><svg width="16" height="16" fill="currentColor"><use href="#shell-squares" /></svg><span class="hidden sm:inline">Grid</span></span><span class="shell-toggle-list"><svg width="16" height="16" fill="currentColor"><use href="#shell-list-bullets" /></svg><span class="hidden sm:inline">List</span></span></span></div>
+<div class="hidden lg:block ml-auto" aria-hidden="true" inert><span class="shell-toggle"><span class="shell-toggle-grid"><svg width="16" height="16" fill="currentColor"><use href="#shell-squares" /></svg><span class="hidden sm:inline">Grid</span></span><span class="shell-toggle-list"><svg width="16" height="16" fill="currentColor"><use href="#shell-list-bullets" /></svg><span class="hidden sm:inline">List</span></span></span></div>
 </div></header>
 <div class="shell-category max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6"><nav class="flex items-center gap-2 text-sm">
 <a href="/components" class="text-text-secondary hover:text-text-primary transition-colors">Components</a>
 <span class="text-text-tertiary">/</span>
 <span class="shell-slug text-text-primary font-medium"></span>
 </nav></div>
-<header class="shell-category"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4 flex items-start justify-between gap-4">
-<div class="min-w-0">
+<header class="shell-category"><div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4">
+<div class="hidden lg:block float-right ml-4" aria-hidden="true" inert><span class="shell-toggle"><span class="shell-toggle-grid"><svg width="16" height="16" fill="currentColor"><use href="#shell-squares" /></svg><span class="hidden sm:inline">Grid</span></span><span class="shell-toggle-list"><svg width="16" height="16" fill="currentColor"><use href="#shell-list-bullets" /></svg><span class="hidden sm:inline">List</span></span></span></div>
 <div class="shell-slug text-2xl font-semibold text-text-primary mb-1"></div>
 <p class="text-sm text-text-secondary">Browse components in this category.</p>
-</div>
-<div class="hidden lg:block" aria-hidden="true" inert><span class="shell-toggle"><span class="shell-toggle-grid"><svg width="16" height="16" fill="currentColor"><use href="#shell-squares" /></svg><span class="hidden sm:inline">Grid</span></span><span class="shell-toggle-list"><svg width="16" height="16" fill="currentColor"><use href="#shell-list-bullets" /></svg><span class="hidden sm:inline">List</span></span></span></div>
 </div></header>
 <div class="shell-listing max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4"><div class="flex gap-8">
 <aside class="hidden lg:block w-52 shrink-0">

@@ -23,7 +23,12 @@ import {
   type DirectoryPageData,
 } from "../lib/convexHttp";
 import { preloadComponentDetailWhenIdle } from "../lib/componentDetailChunk";
-import { readEntryState, useEntryState, useLocation } from "../lib/router";
+import {
+  navigate,
+  readEntryState,
+  useEntryState,
+  useLocation,
+} from "../lib/router";
 import {
   CaretSortIcon,
   ChevronDownIcon,
@@ -346,29 +351,25 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
       {/* Page header */}
       <header>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4 flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-text-primary mb-1">
-              {categoryData?.label || categorySlug}
-            </h1>
-            <p className="text-sm text-text-secondary">
-              {categoryData?.description ||
-                "Browse components in this category."}
-            </p>
-            {categoryData && (
-              <p className="text-xs text-text-tertiary mt-2">
-                {categoryData.count}{" "}
-                {categoryData.count === 1 ? "component" : "components"}
-                {categoryData.verifiedCount > 0 && (
-                  <span> · {categoryData.verifiedCount} verified</span>
-                )}
-              </p>
-            )}
-          </div>
-          {/* Below lg, the switch sits beside the sort menu instead */}
-          <div className="hidden lg:block">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4">
+          <div className="hidden lg:block float-right ml-4">
             <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
           </div>
+          <h1 className="text-2xl font-semibold text-text-primary mb-1">
+            {categoryData?.label || categorySlug}
+          </h1>
+          <p className="text-sm text-text-secondary">
+            {categoryData?.description || "Browse components in this category."}
+          </p>
+          {categoryData && (
+            <p className="text-xs text-text-tertiary mt-2">
+              {categoryData.count}{" "}
+              {categoryData.count === 1 ? "component" : "components"}
+              {categoryData.verifiedCount > 0 && (
+                <span> · {categoryData.verifiedCount} verified</span>
+              )}
+            </p>
+          )}
         </div>
       </header>
 
@@ -462,6 +463,14 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   <CategorySidebar
                     categories={categories}
                     selectedCategory={categorySlug}
+                    onSelectCategory={(cat) => {
+                      if (cat === null) {
+                        navigate(DIRECTORY_ROOT_HREF);
+                      } else {
+                        navigate(`/components/categories/${cat}`);
+                      }
+                    }}
+                    linkMode={true}
                   />
                 )}
               </div>
@@ -470,7 +479,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
           {/* Main content */}
           <main className="flex-1 min-w-0">
-            {/* Mobile: search, sort and grid/list row */}
+            {/* Mobile: search + sort row */}
             <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar

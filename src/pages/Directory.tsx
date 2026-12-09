@@ -128,12 +128,10 @@ export default function Directory() {
     visibleBySection,
   });
 
-  // Restores the search, sort and paging saved on a directory history entry
-  // when the user moves to that entry while this page stays mounted. The
-  // header search and the Featured and All links push new entries, and
-  // Back/Forward moves between them. A new entry has nothing saved. It starts
-  // from its ?q= and keeps the current sort so that switching between
-  // Featured and All doesn't reset the sort.
+  // Moving between directory history entries while it stays mounted (the
+  // header search or the Featured and All links push a new entry, then
+  // Back/Forward): restore that entry's saved controls, or start from its ?q=
+  // and the current sort if it has none
   const { pathname, search, entryKey } = useLocation();
   const lastEntryKey = useRef(entryKey);
   useEffect(() => {
@@ -151,8 +149,6 @@ export default function Directory() {
     setSortBy(nextSortBy);
     setVisibleBySection(saved?.visibleBySection ?? {});
   }, [entryKey, search, sortBy]);
-
-  // True on the All list, at ALL_COMPONENTS_HREF
   const showAll = new URLSearchParams(search).get("show") === "all";
 
   // One-shot fetches for public catalog data (no reactive subscription
@@ -335,8 +331,6 @@ export default function Directory() {
     return filteredComponents;
   }, [filteredComponents]);
 
-  // The All list loads 24 at a time, like a category page. Search results
-  // load three grid rows at a time.
   const flatCardsPerLoad = showAll ? 24 : gridColumns * 3;
   const flatVisibleCount = visibleBySection["flat"] ?? flatCardsPerLoad;
   const hasMoreFlatResults = displayComponents.length > flatVisibleCount;
@@ -354,10 +348,8 @@ export default function Directory() {
     storeViewMode(mode);
   };
 
-  // The Featured block and category sections show unless the visitor is
-  // searching or on the All list
-  const showGrouped = !searchTerm.trim() && !showAll;
-  const showFeatured = showGrouped && featured && featured.length > 0;
+  const showFeatured =
+    !searchTerm.trim() && !showAll && featured && featured.length > 0;
   const directoryCardHoverClass =
     "hover:bg-[rgb(246_238_219/var(--tw-bg-opacity,1))]";
   const isListView = viewMode === "list";
@@ -400,20 +392,19 @@ export default function Directory() {
 
   return (
     <div className="min-h-screen bg-bg-primary">
+      {/* Global header with auth */}
       <Header />
 
       {/* Page header: compact one-line title + inline subtitle to reduce whitespace */}
       <header>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex items-center justify-between gap-4">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-xl font-semibold text-text-primary">
-              Components
-            </h1>
-            <p className="text-sm text-text-secondary">
-              Open-source building blocks for your Convex app
-            </p>
-          </div>
-          <div className="hidden lg:block">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold text-text-primary">
+            Components
+          </h1>
+          <p className="text-sm text-text-secondary">
+            Open-source building blocks for your Convex app
+          </p>
+          <div className="hidden lg:block ml-auto">
             <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
           </div>
         </div>
@@ -517,6 +508,8 @@ export default function Directory() {
                   <CategorySidebar
                     categories={categories}
                     selectedCategory={null}
+                    onSelectCategory={() => {}}
+                    linkMode={true}
                     showAll={showAll}
                   />
                 )}
@@ -526,7 +519,7 @@ export default function Directory() {
 
           {/* Main content: featured + grid */}
           <main className="flex-1 min-w-0">
-            {/* Mobile: search, sort and grid/list row */}
+            {/* Mobile: search + sort row */}
             <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
@@ -593,26 +586,18 @@ export default function Directory() {
 
             {/* Mobile category pills */}
             <div className="lg:hidden flex gap-2 overflow-x-auto pb-4 mb-4 -mx-1 px-1">
-              {[
-                {
-                  href: DIRECTORY_ROOT_HREF,
-                  label: "Featured",
-                  active: !showAll,
-                },
-                { href: ALL_COMPONENTS_HREF, label: "All", active: showAll },
-              ].map((pill) => (
-                <a
-                  key={pill.href}
-                  href={pill.href}
-                  className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                    pill.active
-                      ? "bg-text-primary text-white"
-                      : "bg-bg-secondary text-text-secondary hover:bg-bg-hover"
-                  }`}
-                >
-                  {pill.label}
-                </a>
-              ))}
+              <a
+                href={DIRECTORY_ROOT_HREF}
+                className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${showAll ? "bg-bg-secondary text-text-secondary hover:bg-bg-hover" : "bg-text-primary text-white"}`}
+              >
+                Featured
+              </a>
+              <a
+                href={ALL_COMPONENTS_HREF}
+                className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${showAll ? "bg-text-primary text-white" : "bg-bg-secondary text-text-secondary hover:bg-bg-hover"}`}
+              >
+                All
+              </a>
               {categories?.map((cat) => (
                 <a
                   key={cat.category}
@@ -793,8 +778,11 @@ export default function Directory() {
               </div>
             )}
 
-            {/* Category sections, or one flat list when searching or on All */}
-            {components && displayComponents.length > 0 && showGrouped ? (
+            {/* Grouped by category when no search/filter, otherwise flat grid */}
+            {components &&
+            displayComponents.length > 0 &&
+            !searchTerm.trim() &&
+            !showAll ? (
               <>
                 {categoryItems.map((cat) => {
                   const catComponents = displayComponents.filter(

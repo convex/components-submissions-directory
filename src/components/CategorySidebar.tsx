@@ -1,5 +1,6 @@
-// Renders the sidebar links to Featured, All and each category page
+// Sidebar for filtering components by category
 // Reads from admin-managed categories table via listCategories query
+import { navigate } from "../lib/router";
 
 interface CategorySidebarProps {
   categories: Array<{
@@ -11,57 +12,40 @@ interface CategorySidebarProps {
     derived?: boolean;
     curated?: boolean;
   }>;
-  // Slug of the current category page, or null on the directory
   selectedCategory: string | null;
-  // Selects All instead of Featured on the directory
+  onSelectCategory: (category: string | null) => void;
+  linkMode?: boolean;
   showAll?: boolean;
 }
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
-
-// URL of the All list, which shows every component without the Featured
-// block or category sections
 export const ALL_COMPONENTS_HREF = "/components?show=all";
 
 export function CategorySidebar({
   categories,
   selectedCategory,
+  onSelectCategory,
+  linkMode = false,
   showAll = false,
 }: CategorySidebarProps) {
-  // Derived and curated categories repeat components that already have a
-  // regular category, so the All total counts only regular categories.
+  // Derived and curated categories overlap the others, so they are left out of the "All" total.
   const totalCount = categories.reduce(
     (sum, c) => (c.derived || c.curated ? sum : sum + c.count),
     0,
   );
-  const onDirectory = selectedCategory === null;
 
-  const renderItem = (
-    href: string,
-    label: string,
-    count: number | null,
-    selected: boolean,
-  ) => (
-    <li key={href}>
-      <a
-        href={href}
-        aria-current={selected ? "page" : undefined}
-        className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-          selected
-            ? "bg-text-primary text-white font-medium"
-            : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
-        }`}
-      >
-        <span className="flex items-center justify-between">
-          <span>{label}</span>
-          {count !== null && (
-            <span className="text-xs opacity-60">{count}</span>
-          )}
-        </span>
-      </a>
-    </li>
-  );
+  const handleCategoryClick = (category: string | null) => {
+    if (linkMode) {
+      if (category === null) {
+        navigate(DIRECTORY_ROOT_HREF);
+      } else {
+        navigate(`/components/categories/${category}`);
+      }
+    } else {
+      onSelectCategory(category);
+    }
+  };
 
   return (
     <nav className="w-full">
@@ -69,26 +53,82 @@ export function CategorySidebar({
         Categories
       </h2>
       <ul className="space-y-0.5">
-        {renderItem(
-          DIRECTORY_ROOT_HREF,
-          "Featured",
-          null,
-          onDirectory && !showAll,
-        )}
-        {renderItem(
-          ALL_COMPONENTS_HREF,
-          "All",
-          totalCount,
-          onDirectory && showAll,
-        )}
-        {categories.map((cat) =>
-          renderItem(
-            `/components/categories/${cat.category}`,
-            cat.label,
-            cat.count,
-            selectedCategory === cat.category,
-          ),
-        )}
+        <li>
+          <a
+            href={DIRECTORY_ROOT_HREF}
+            className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+              selectedCategory === null && !showAll
+                ? "bg-text-primary text-white font-medium"
+                : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+            }`}
+          >
+            Featured
+          </a>
+        </li>
+        <li>
+          {linkMode ? (
+            <a
+              href={ALL_COMPONENTS_HREF}
+              className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+                selectedCategory === null && showAll
+                  ? "bg-text-primary text-white font-medium"
+                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+              }`}
+            >
+              <span className="flex items-center justify-between">
+                <span>All</span>
+                <span className="text-xs opacity-60">{totalCount}</span>
+              </span>
+            </a>
+          ) : (
+            <button
+              onClick={() => handleCategoryClick(null)}
+              className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+                selectedCategory === null
+                  ? "bg-text-primary text-white font-medium"
+                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+              }`}
+            >
+              <span className="flex items-center justify-between">
+                <span>All</span>
+                <span className="text-xs opacity-60">{totalCount}</span>
+              </span>
+            </button>
+          )}
+        </li>
+        {categories.map((cat) => (
+          <li key={cat.category}>
+            {linkMode ? (
+              <a
+                href={`/components/categories/${cat.category}`}
+                className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+                  selectedCategory === cat.category
+                    ? "bg-text-primary text-white font-medium"
+                    : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+                }`}
+              >
+                <span className="flex items-center justify-between">
+                  <span>{cat.label}</span>
+                  <span className="text-xs opacity-60">{cat.count}</span>
+                </span>
+              </a>
+            ) : (
+              <button
+                onClick={() => handleCategoryClick(cat.category)}
+                className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+                  selectedCategory === cat.category
+                    ? "bg-text-primary text-white font-medium"
+                    : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+                }`}
+              >
+                <span className="flex items-center justify-between">
+                  <span>{cat.label}</span>
+                  <span className="text-xs opacity-60">{cat.count}</span>
+                </span>
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
     </nav>
   );
