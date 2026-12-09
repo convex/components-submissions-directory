@@ -206,7 +206,8 @@
           return;
         }
         root.setAttribute("data-shell", "directory");
-        // The All list (ALL_COMPONENTS_HREF in CategorySidebar.tsx)
+        // Makes the shell highlight the All pill on the All list
+        // (ALL_COMPONENTS_HREF in CategorySidebar.tsx)
         if (/[?&]show=all(&|$)/.test(location.search)) {
           root.setAttribute("data-shell-all", "");
         }

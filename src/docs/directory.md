@@ -12,7 +12,7 @@ The directory has three main areas:
 
 ## Grid and list layouts
 
-The **Grid | List** switch picks how components are shown: cards in a grid, or compact rows in a list. It is on the directory and on every category page. On desktop it sits at the right end of the page title ("Components" or the category name), above the results. On smaller screens it sits at the right end of the search and sort row, and on phones it shows icons only. The site remembers your choice on that device, and the directory and category pages share it.
+The **Grid | List** switch picks how components are shown: cards in a grid, or compact rows in a list. It is on the directory and on every category page. On desktop it sits at the right end of the page title ("Components" or the category name), above the results. On smaller screens it sits at the right end of the search and sort row. On phones it shows only icons. The site remembers your choice on that device, and the directory and category pages use the same choice.
 
 ## Search and filter
 
@@ -71,7 +71,8 @@ Each category has a dedicated page at `/components/categories/:slug` with:
 - Category title, description, and component counts (total and verified)
 - Scoped search within the category
 - Sort controls (downloads, newest, verified, updated, rating)
-- Paginated component grid or list (24 per page) with Previous/Next controls, using the same Grid | List switch as the directory
+- Paginated component grid or list (24 per page) with Previous/Next controls
+- The same Grid | List switch as the directory
 - Category sidebar with links to other categories
 
 ## Featured section

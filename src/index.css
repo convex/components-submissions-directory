@@ -527,8 +527,8 @@ html[data-shell-cached] .shell-cards {
   content: var(--shell-slug);
 }
 
-/* The shell's grid/list switch highlights the layout the visitor last chose,
-   and its mobile pills highlight All instead of Featured on the All list */
+/* Highlights the layout the visitor last chose in the shell's grid/list
+   switch. On the All list, highlights the All pill instead of Featured. */
 html:not([data-shell-view="list"]) .shell-toggle-grid,
 html[data-shell-view="list"] .shell-toggle-list,
 html[data-shell-all] .shell-pill-all {

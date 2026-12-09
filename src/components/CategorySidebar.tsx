@@ -1,4 +1,4 @@
-// Sidebar links for the directory: Featured, All, then each category
+// Renders the sidebar links to Featured, All and each category page
 // Reads from admin-managed categories table via listCategories query
 
 interface CategorySidebarProps {
@@ -11,16 +11,17 @@ interface CategorySidebarProps {
     derived?: boolean;
     curated?: boolean;
   }>;
-  // The category page being shown, or null on the directory itself
+  // Slug of the current category page, or null on the directory
   selectedCategory: string | null;
-  // On the directory: the All list rather than Featured
+  // Selects All instead of Featured on the directory
   showAll?: boolean;
 }
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
 
-// Every component in one list, no Featured block or category sections
+// URL of the All list, which shows every component without the Featured
+// block or category sections
 export const ALL_COMPONENTS_HREF = "/components?show=all";
 
 export function CategorySidebar({
@@ -29,7 +30,7 @@ export function CategorySidebar({
   showAll = false,
 }: CategorySidebarProps) {
   // Derived and curated categories repeat components that already have a
-  // regular category, so only regular categories add up to the All total.
+  // regular category, so the All total counts only regular categories.
   const totalCount = categories.reduce(
     (sum, c) => (c.derived || c.curated ? sum : sum + c.count),
     0,

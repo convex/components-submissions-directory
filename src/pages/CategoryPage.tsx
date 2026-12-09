@@ -365,7 +365,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               </p>
             )}
           </div>
-          {/* Grid/list switch (desktop); smaller screens get it beside the sort */}
+          {/* Below lg, the switch sits beside the sort menu instead */}
           <div className="hidden lg:block">
             <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
           </div>
@@ -470,7 +470,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
           {/* Main content */}
           <main className="flex-1 min-w-0">
-            {/* Mobile: search + sort row */}
+            {/* Mobile: search, sort and grid/list row */}
             <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
@@ -528,7 +528,6 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   </div>
                 )}
               </div>
-              {/* Grid/list switch at the right end of the row */}
               <ViewModeToggle
                 value={viewMode}
                 onChange={handleViewModeChange}

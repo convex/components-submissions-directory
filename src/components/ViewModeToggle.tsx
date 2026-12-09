@@ -1,5 +1,6 @@
-// Grid/list switch for the directory and category listings. Both options stay
-// on screen, so it reads as a layout control and shows which layout is on.
+// Renders the grid/list switch for the directory and category pages. Both
+// options stay visible so visitors can tell it's a layout control and see
+// which layout is on.
 import { ListBullets, SquaresFour } from "@phosphor-icons/react";
 import type { DirectoryViewMode } from "../lib/viewMode";
 
@@ -38,7 +39,7 @@ export function ViewModeToggle({
           }`}
         >
           <Icon size={16} aria-hidden="true" />
-          {/* Icon only on phones, so it fits beside the sort menu */}
+          {/* Phones show only the icon so the switch fits beside the sort menu */}
           <span className="sr-only sm:not-sr-only">{label}</span>
         </button>
       ))}

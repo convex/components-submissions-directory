@@ -128,11 +128,12 @@ export default function Directory() {
     visibleBySection,
   });
 
-  // Moving between directory history entries while it stays mounted (the
-  // header search and the Featured and All links push a new entry, then
-  // Back/Forward): restore that entry's saved controls. A new entry starts
-  // from its ?q= and keeps the current sort, so switching between Featured
-  // and All doesn't reset it.
+  // Restores the search, sort and paging saved on a directory history entry
+  // when the user moves to that entry while this page stays mounted. The
+  // header search and the Featured and All links push new entries, and
+  // Back/Forward moves between them. A new entry has nothing saved. It starts
+  // from its ?q= and keeps the current sort so that switching between
+  // Featured and All doesn't reset the sort.
   const { pathname, search, entryKey } = useLocation();
   const lastEntryKey = useRef(entryKey);
   useEffect(() => {
@@ -151,8 +152,7 @@ export default function Directory() {
     setVisibleBySection(saved?.visibleBySection ?? {});
   }, [entryKey, search, sortBy]);
 
-  // On ALL_COMPONENTS_HREF: every component in one flat list, with no
-  // Featured block or category sections
+  // True on the All list, at ALL_COMPONENTS_HREF
   const showAll = new URLSearchParams(search).get("show") === "all";
 
   // One-shot fetches for public catalog data (no reactive subscription
@@ -354,7 +354,8 @@ export default function Directory() {
     storeViewMode(mode);
   };
 
-  // Featured block and category sections, unless searching or on All
+  // The Featured block and category sections show unless the visitor is
+  // searching or on the All list
   const showGrouped = !searchTerm.trim() && !showAll;
   const showFeatured = showGrouped && featured && featured.length > 0;
   const directoryCardHoverClass =
@@ -399,12 +400,9 @@ export default function Directory() {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      {/* Global header with auth */}
       <Header />
 
-      {/* Page header: compact one-line title + inline subtitle to reduce
-          whitespace. On desktop the grid/list switch sits at its right end,
-          above the top right corner of the results. */}
+      {/* Page header: compact one-line title + inline subtitle to reduce whitespace */}
       <header>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex items-center justify-between gap-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -586,7 +584,6 @@ export default function Directory() {
                   </div>
                 )}
               </div>
-              {/* Grid/list switch at the right end of the row */}
               <ViewModeToggle
                 value={viewMode}
                 onChange={handleViewModeChange}
@@ -796,7 +793,7 @@ export default function Directory() {
               </div>
             )}
 
-            {/* Grouped by category, otherwise one flat list (search or All) */}
+            {/* Category sections, or one flat list when searching or on All */}
             {components && displayComponents.length > 0 && showGrouped ? (
               <>
                 {categoryItems.map((cat) => {
