@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grid | List switch next to the results, and an All list (`/components?show=all`) under a renamed "Featured" (2026-12-09 00:32 UTC)
   - The labeled switch replaces the header's grid/list button on the directory and category pages.
   - All lists every component in one flat list, 24 at a time. Its count leaves out curated categories, and switching between Featured and All keeps the sort.
-  - Files: `src/components/ViewModeToggle.tsx` (new), `src/components/CategorySidebar.tsx`, `src/components/Header.tsx`, `src/pages/Directory.tsx`, `src/pages/CategoryPage.tsx`, `index.html`, `src/index.css`
+  - Files: `src/components/ViewModeToggle.tsx` (new), `src/components/CategorySidebar.tsx`, `src/components/Header.tsx`, `src/pages/Directory.tsx`, `src/pages/CategoryPage.tsx`, `index.html`, `src/index.css`, `src/docs/directory.md`
 
 - MCP block on every component page (2026-12-06 04:14 UTC). "Use with agents and CLI" now starts with two steps: the MCP server URL with a Copy URL button, then a ready prompt that asks the agent to pull that component's install guide through the server. It works in any MCP client. The block shows only while the MCP server is turned on in Admin > API.
   - Files: `src/components/AgentInstallSection.tsx`, `src/lib/promptComposer.ts`, `src/docs/mcp.md`, `src/docs/component-detail.md`
