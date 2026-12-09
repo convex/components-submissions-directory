@@ -2,7 +2,10 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ComponentCard } from "../components/ComponentCard";
 import { ComponentListRow } from "../components/ComponentListRow";
-import { CategorySidebar } from "../components/CategorySidebar";
+import {
+  ALL_COMPONENTS_HREF,
+  CategorySidebar,
+} from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
 import Header from "../components/Header";
 import {
@@ -10,6 +13,7 @@ import {
   storeViewMode,
   type DirectoryViewMode,
 } from "../lib/viewMode";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { setPageTitle, setPageDescription } from "../lib/seo";
 import {
   CATALOG_REFRESH_AFTER_MS,
@@ -19,12 +23,7 @@ import {
   type DirectoryPageData,
 } from "../lib/convexHttp";
 import { preloadComponentDetailWhenIdle } from "../lib/componentDetailChunk";
-import {
-  navigate,
-  readEntryState,
-  useEntryState,
-  useLocation,
-} from "../lib/router";
+import { readEntryState, useEntryState, useLocation } from "../lib/router";
 import {
   CaretSortIcon,
   ChevronDownIcon,
@@ -327,7 +326,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      <Header viewMode={viewMode} onViewModeChange={handleViewModeChange} />
+      <Header />
 
       {/* Breadcrumb */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
@@ -347,22 +346,29 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
 
       {/* Page header */}
       <header>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4">
-          <h1 className="text-2xl font-semibold text-text-primary mb-1">
-            {categoryData?.label || categorySlug}
-          </h1>
-          <p className="text-sm text-text-secondary">
-            {categoryData?.description || "Browse components in this category."}
-          </p>
-          {categoryData && (
-            <p className="text-xs text-text-tertiary mt-2">
-              {categoryData.count}{" "}
-              {categoryData.count === 1 ? "component" : "components"}
-              {categoryData.verifiedCount > 0 && (
-                <span> · {categoryData.verifiedCount} verified</span>
-              )}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-4 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold text-text-primary mb-1">
+              {categoryData?.label || categorySlug}
+            </h1>
+            <p className="text-sm text-text-secondary">
+              {categoryData?.description ||
+                "Browse components in this category."}
             </p>
-          )}
+            {categoryData && (
+              <p className="text-xs text-text-tertiary mt-2">
+                {categoryData.count}{" "}
+                {categoryData.count === 1 ? "component" : "components"}
+                {categoryData.verifiedCount > 0 && (
+                  <span> · {categoryData.verifiedCount} verified</span>
+                )}
+              </p>
+            )}
+          </div>
+          {/* Grid/list switch (desktop); smaller screens get it beside the sort */}
+          <div className="hidden lg:block">
+            <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
+          </div>
         </div>
       </header>
 
@@ -456,14 +462,6 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   <CategorySidebar
                     categories={categories}
                     selectedCategory={categorySlug}
-                    onSelectCategory={(cat) => {
-                      if (cat === null) {
-                        navigate(DIRECTORY_ROOT_HREF);
-                      } else {
-                        navigate(`/components/categories/${cat}`);
-                      }
-                    }}
-                    linkMode={true}
                   />
                 )}
               </div>
@@ -473,7 +471,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
           {/* Main content */}
           <main className="flex-1 min-w-0">
             {/* Mobile: search + sort row */}
-            <div className="lg:hidden flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
@@ -530,12 +528,24 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   </div>
                 )}
               </div>
+              {/* Grid/list switch at the right end of the row */}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={handleViewModeChange}
+                className="ml-auto"
+              />
             </div>
 
             {/* Mobile category chips */}
             <div className="lg:hidden flex gap-2 overflow-x-auto pb-4 mb-4 -mx-1 px-1">
               <a
                 href={DIRECTORY_ROOT_HREF}
+                className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-bg-secondary text-text-secondary"
+              >
+                Featured
+              </a>
+              <a
+                href={ALL_COMPONENTS_HREF}
                 className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-bg-secondary text-text-secondary"
               >
                 All

@@ -2,7 +2,10 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { ComponentCard } from "../components/ComponentCard";
 import { ComponentListRow } from "../components/ComponentListRow";
-import { CategorySidebar } from "../components/CategorySidebar";
+import {
+  ALL_COMPONENTS_HREF,
+  CategorySidebar,
+} from "../components/CategorySidebar";
 import { SearchBar } from "../components/SearchBar";
 import Header from "../components/Header";
 import {
@@ -10,6 +13,7 @@ import {
   storeViewMode,
   type DirectoryViewMode,
 } from "../lib/viewMode";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { FAQSection } from "../components/FAQSection";
 import { AuthoringBanner } from "../components/AuthoringBanner";
 import { setPageTitle, setPageDescription } from "../lib/seo";
@@ -74,7 +78,6 @@ export default function Directory() {
   const desktopSortRef = useRef<HTMLDivElement>(null);
   const mobileSortRef = useRef<HTMLDivElement>(null);
   const groupedCardsPerLoad = 12;
-  const flatCardsPerLoad = gridColumns * 3;
   const featuredFirstRowCount = 3;
   const featuredExtraPerLoad = 8;
   // Close sort dropdown on outside click
@@ -126,8 +129,10 @@ export default function Directory() {
   });
 
   // Moving between directory history entries while it stays mounted (the
-  // header search or the All link push a new entry, then Back/Forward):
-  // restore that entry's saved controls, or start from its ?q= if it has none
+  // header search and the Featured and All links push a new entry, then
+  // Back/Forward): restore that entry's saved controls. A new entry starts
+  // from its ?q= and keeps the current sort, so switching between Featured
+  // and All doesn't reset it.
   const { pathname, search, entryKey } = useLocation();
   const lastEntryKey = useRef(entryKey);
   useEffect(() => {
@@ -136,7 +141,7 @@ export default function Directory() {
     const saved = readEntryState<DirectoryHistoryState>(DIRECTORY_HISTORY_KEY);
     const nextSearchTerm =
       saved?.searchTerm ?? new URLSearchParams(search).get("q") ?? "";
-    const nextSortBy = saved?.sortBy ?? "downloads";
+    const nextSortBy = saved?.sortBy ?? sortBy;
     restoredControls.current = {
       searchTerm: nextSearchTerm,
       sortBy: nextSortBy,
@@ -144,7 +149,11 @@ export default function Directory() {
     setSearchTerm(nextSearchTerm);
     setSortBy(nextSortBy);
     setVisibleBySection(saved?.visibleBySection ?? {});
-  }, [entryKey, search]);
+  }, [entryKey, search, sortBy]);
+
+  // On ALL_COMPONENTS_HREF: every component in one flat list, with no
+  // Featured block or category sections
+  const showAll = new URLSearchParams(search).get("show") === "all";
 
   // One-shot fetches for public catalog data (no reactive subscription
   // overhead). A catalog loaded earlier in this session renders straight away.
@@ -326,6 +335,9 @@ export default function Directory() {
     return filteredComponents;
   }, [filteredComponents]);
 
+  // The All list loads 24 at a time, like a category page. Search results
+  // load three grid rows at a time.
+  const flatCardsPerLoad = showAll ? 24 : gridColumns * 3;
   const flatVisibleCount = visibleBySection["flat"] ?? flatCardsPerLoad;
   const hasMoreFlatResults = displayComponents.length > flatVisibleCount;
 
@@ -342,7 +354,9 @@ export default function Directory() {
     storeViewMode(mode);
   };
 
-  const showFeatured = !searchTerm.trim() && featured && featured.length > 0;
+  // Featured block and category sections, unless searching or on All
+  const showGrouped = !searchTerm.trim() && !showAll;
+  const showFeatured = showGrouped && featured && featured.length > 0;
   const directoryCardHoverClass =
     "hover:bg-[rgb(246_238_219/var(--tw-bg-opacity,1))]";
   const isListView = viewMode === "list";
@@ -385,18 +399,25 @@ export default function Directory() {
 
   return (
     <div className="min-h-screen bg-bg-primary">
-      {/* Global header with auth + grid/list view toggle */}
-      <Header viewMode={viewMode} onViewModeChange={handleViewModeChange} />
+      {/* Global header with auth */}
+      <Header />
 
-      {/* Page header: compact one-line title + inline subtitle to reduce whitespace */}
+      {/* Page header: compact one-line title + inline subtitle to reduce
+          whitespace. On desktop the grid/list switch sits at its right end,
+          above the top right corner of the results. */}
       <header>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold text-text-primary">
-            Components
-          </h1>
-          <p className="text-sm text-text-secondary">
-            Open-source building blocks for your Convex app
-          </p>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-1 flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-xl font-semibold text-text-primary">
+              Components
+            </h1>
+            <p className="text-sm text-text-secondary">
+              Open-source building blocks for your Convex app
+            </p>
+          </div>
+          <div className="hidden lg:block">
+            <ViewModeToggle value={viewMode} onChange={handleViewModeChange} />
+          </div>
         </div>
       </header>
 
@@ -498,8 +519,7 @@ export default function Directory() {
                   <CategorySidebar
                     categories={categories}
                     selectedCategory={null}
-                    onSelectCategory={() => {}}
-                    linkMode={true}
+                    showAll={showAll}
                   />
                 )}
               </div>
@@ -508,8 +528,8 @@ export default function Directory() {
 
           {/* Main content: featured + grid */}
           <main className="flex-1 min-w-0">
-            {/* Mobile: search + sort row */}
-            <div className="lg:hidden flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-4">
+            {/* Mobile: search, sort and grid/list row */}
+            <div className="lg:hidden flex flex-wrap items-center gap-3 mb-4">
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
@@ -566,16 +586,36 @@ export default function Directory() {
                   </div>
                 )}
               </div>
+              {/* Grid/list switch at the right end of the row */}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={handleViewModeChange}
+                className="ml-auto"
+              />
             </div>
 
             {/* Mobile category pills */}
             <div className="lg:hidden flex gap-2 overflow-x-auto pb-4 mb-4 -mx-1 px-1">
-              <a
-                href={DIRECTORY_ROOT_HREF}
-                className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-text-primary text-white"
-              >
-                All
-              </a>
+              {[
+                {
+                  href: DIRECTORY_ROOT_HREF,
+                  label: "Featured",
+                  active: !showAll,
+                },
+                { href: ALL_COMPONENTS_HREF, label: "All", active: showAll },
+              ].map((pill) => (
+                <a
+                  key={pill.href}
+                  href={pill.href}
+                  className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                    pill.active
+                      ? "bg-text-primary text-white"
+                      : "bg-bg-secondary text-text-secondary hover:bg-bg-hover"
+                  }`}
+                >
+                  {pill.label}
+                </a>
+              ))}
               {categories?.map((cat) => (
                 <a
                   key={cat.category}
@@ -756,10 +796,8 @@ export default function Directory() {
               </div>
             )}
 
-            {/* Grouped by category when no search/filter, otherwise flat grid */}
-            {components &&
-            displayComponents.length > 0 &&
-            !searchTerm.trim() ? (
+            {/* Grouped by category, otherwise one flat list (search or All) */}
+            {components && displayComponents.length > 0 && showGrouped ? (
               <>
                 {categoryItems.map((cat) => {
                   const catComponents = displayComponents.filter(

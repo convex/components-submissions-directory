@@ -14,30 +14,17 @@ import {
   BookOpen,
   ChartBar,
   Bell,
-  ListBullets,
-  SquaresFour,
 } from "@phosphor-icons/react";
 import { FileTextIcon } from "@radix-ui/react-icons";
 import { HeaderSearch } from "./HeaderSearch";
 import HoverTooltip from "./HoverTooltip";
-import type { DirectoryViewMode } from "../lib/viewMode";
 
 // Get base path for links (always /components)
 function useBasePath() {
   return "/components";
 }
 
-export type { DirectoryViewMode };
-
-interface HeaderProps {
-  // Optional card/list toggle rendered to the left of the search icon on
-  // desktop and mobile. Only pages that pass both props (Directory and
-  // CategoryPage) show the toggle; all other pages render unchanged.
-  viewMode?: DirectoryViewMode;
-  onViewModeChange?: (mode: DirectoryViewMode) => void;
-}
-
-export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
+export default function Header() {
   const basePath = useBasePath();
   const { isAuthenticated, isLoading: authLoading, signIn } = useAuth();
   const user = useQuery(api.auth.loggedInUser);
@@ -64,28 +51,6 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
   );
   const markStatusRead = useMutation(api.notifications.markStatusNotificationRead);
   const markAllStatusRead = useMutation(api.notifications.markAllStatusNotificationsRead);
-
-  // Card/list toggle button (only when the page opts in via props)
-  const renderViewToggle = () => {
-    if (!viewMode || !onViewModeChange) return null;
-    const label =
-      viewMode === "grid" ? "Switch to list view" : "Switch to card view";
-    return (
-      <HoverTooltip content={label} position="bottom">
-        <button
-          type="button"
-          onClick={() => onViewModeChange(viewMode === "grid" ? "list" : "grid")}
-          aria-label={label}
-          className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button/40">
-          {viewMode === "grid" ? (
-            <ListBullets size={16} />
-          ) : (
-            <SquaresFour size={16} />
-          )}
-        </button>
-      </HoverTooltip>
-    );
-  };
 
   const userItems = userFeed ?? [];
   const adminItems = adminFeed ?? [];
@@ -326,7 +291,6 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
           <div className="flex items-center gap-3">
             {/* Desktop right nav */}
             <nav className="hidden sm:flex items-center gap-3">
-              {renderViewToggle()}
               <HeaderSearch />
               <a
                 href={`${basePath}/submit`}
@@ -408,9 +372,8 @@ export default function Header({ viewMode, onViewModeChange }: HeaderProps) {
               </HoverTooltip>
             </nav>
 
-            {/* Mobile view toggle + search (always visible on mobile) */}
+            {/* Mobile search (always visible on mobile) */}
             <div className="sm:hidden flex items-center gap-1">
-              {renderViewToggle()}
               <HeaderSearch />
             </div>
 

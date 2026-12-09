@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Directory layout switch and an All list (2026-12-09 00:11 UTC)
+  - The grid/list switch moved out of the site header, where it was one unlabeled icon button next to search. It is now a Grid | List control on the page, next to the results: at the right end of the "Components" title row (or the category title on category pages) on desktop, and at the right end of the search and sort row on smaller screens (icons only on phones). It still remembers the choice in `localStorage` through `src/lib/viewMode.ts`, shared by the directory and category pages.
+  - The sidebar's first item, "All", is now "Featured" and is still the default page (`/components`). Below it, "All" (`/components?show=all`) lists every component in the current sort order, with no Featured block or category sections, 24 at a time. The mobile pills and category pages have the same two items.
+  - The All count no longer adds curated categories (YC Companies), whose members already belong to a regular category. Production showed 218 for 208 components.
+  - Switching between Featured and All keeps the chosen sort, and so does a header search made on the directory page. Both used to reset it to Most downloads.
+  - `Header` no longer takes `viewMode` / `onViewModeChange` props.
+  - Files: `src/components/ViewModeToggle.tsx` (new), `src/components/CategorySidebar.tsx`, `src/components/Header.tsx`, `src/pages/Directory.tsx`, `src/pages/CategoryPage.tsx`, `index.html`, `src/index.css`, `src/docs/directory.md`
+
 - MCP block on every component page (2026-12-06 04:14 UTC). "Use with agents and CLI" now starts with two steps: the MCP server URL with a Copy URL button, then a ready prompt that asks the agent to pull that component's install guide through the server. It works in any MCP client. The block shows only while the MCP server is turned on in Admin > API.
   - Files: `src/components/AgentInstallSection.tsx`, `src/lib/promptComposer.ts`, `src/docs/mcp.md`, `src/docs/component-detail.md`
 

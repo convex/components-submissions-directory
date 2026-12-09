@@ -1,6 +1,5 @@
-// Sidebar for filtering components by category
+// Sidebar links for the directory: Featured, All, then each category
 // Reads from admin-managed categories table via listCategories query
-import { navigate } from "../lib/router";
 
 interface CategorySidebarProps {
   categories: Array<{
@@ -10,38 +9,58 @@ interface CategorySidebarProps {
     count: number;
     verifiedCount: number;
     derived?: boolean;
+    curated?: boolean;
   }>;
+  // The category page being shown, or null on the directory itself
   selectedCategory: string | null;
-  onSelectCategory: (category: string | null) => void;
-  linkMode?: boolean;
+  // On the directory: the All list rather than Featured
+  showAll?: boolean;
 }
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
 const DIRECTORY_ROOT_HREF = "/components";
 
+// Every component in one list, no Featured block or category sections
+export const ALL_COMPONENTS_HREF = "/components?show=all";
+
 export function CategorySidebar({
   categories,
   selectedCategory,
-  onSelectCategory,
-  linkMode = false,
+  showAll = false,
 }: CategorySidebarProps) {
-  // Derived categories overlap the others, so they are left out of the "All" total.
+  // Derived and curated categories repeat components that already have a
+  // regular category, so only regular categories add up to the All total.
   const totalCount = categories.reduce(
-    (sum, c) => (c.derived ? sum : sum + c.count),
+    (sum, c) => (c.derived || c.curated ? sum : sum + c.count),
     0,
   );
+  const onDirectory = selectedCategory === null;
 
-  const handleCategoryClick = (category: string | null) => {
-    if (linkMode) {
-      if (category === null) {
-        navigate(DIRECTORY_ROOT_HREF);
-      } else {
-        navigate(`/components/categories/${category}`);
-      }
-    } else {
-      onSelectCategory(category);
-    }
-  };
+  const renderItem = (
+    href: string,
+    label: string,
+    count: number | null,
+    selected: boolean,
+  ) => (
+    <li key={href}>
+      <a
+        href={href}
+        aria-current={selected ? "page" : undefined}
+        className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
+          selected
+            ? "bg-text-primary text-white font-medium"
+            : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
+        }`}
+      >
+        <span className="flex items-center justify-between">
+          <span>{label}</span>
+          {count !== null && (
+            <span className="text-xs opacity-60">{count}</span>
+          )}
+        </span>
+      </a>
+    </li>
+  );
 
   return (
     <nav className="w-full">
@@ -49,70 +68,26 @@ export function CategorySidebar({
         Categories
       </h2>
       <ul className="space-y-0.5">
-        <li>
-          {linkMode ? (
-            <a
-              href={DIRECTORY_ROOT_HREF}
-              className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-                selectedCategory === null
-                  ? "bg-text-primary text-white font-medium"
-                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
-              }`}
-            >
-              <span className="flex items-center justify-between">
-                <span>All</span>
-                <span className="text-xs opacity-60">{totalCount}</span>
-              </span>
-            </a>
-          ) : (
-            <button
-              onClick={() => handleCategoryClick(null)}
-              className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-                selectedCategory === null
-                  ? "bg-text-primary text-white font-medium"
-                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
-              }`}
-            >
-              <span className="flex items-center justify-between">
-                <span>All</span>
-                <span className="text-xs opacity-60">{totalCount}</span>
-              </span>
-            </button>
-          )}
-        </li>
-        {categories.map((cat) => (
-          <li key={cat.category}>
-            {linkMode ? (
-              <a
-                href={`/components/categories/${cat.category}`}
-                className={`block w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-                  selectedCategory === cat.category
-                    ? "bg-text-primary text-white font-medium"
-                    : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
-                }`}
-              >
-                <span className="flex items-center justify-between">
-                  <span>{cat.label}</span>
-                  <span className="text-xs opacity-60">{cat.count}</span>
-                </span>
-              </a>
-            ) : (
-              <button
-                onClick={() => handleCategoryClick(cat.category)}
-                className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${
-                  selectedCategory === cat.category
-                    ? "bg-text-primary text-white font-medium"
-                    : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
-                }`}
-              >
-                <span className="flex items-center justify-between">
-                  <span>{cat.label}</span>
-                  <span className="text-xs opacity-60">{cat.count}</span>
-                </span>
-              </button>
-            )}
-          </li>
-        ))}
+        {renderItem(
+          DIRECTORY_ROOT_HREF,
+          "Featured",
+          null,
+          onDirectory && !showAll,
+        )}
+        {renderItem(
+          ALL_COMPONENTS_HREF,
+          "All",
+          totalCount,
+          onDirectory && showAll,
+        )}
+        {categories.map((cat) =>
+          renderItem(
+            `/components/categories/${cat.category}`,
+            cat.label,
+            cat.count,
+            selectedCategory === cat.category,
+          ),
+        )}
       </ul>
     </nav>
   );

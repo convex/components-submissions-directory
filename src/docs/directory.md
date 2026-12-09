@@ -10,6 +10,10 @@ The directory has three main areas:
 2. **Sidebar** (desktop) - Search, sort, categories, and submit button
 3. **Main content** - Featured section and component grid
 
+## Grid and list layouts
+
+The **Grid | List** switch picks how components are shown: cards in a grid, or compact rows in a list. It is on the directory and on every category page. On desktop it sits at the right end of the page title ("Components" or the category name), above the results. On smaller screens it sits at the right end of the search and sort row, and on phones it shows icons only. The site remembers your choice on that device, and the directory and category pages share it.
+
 ## Search and filter
 
 ### Search
@@ -52,7 +56,12 @@ Click a category in the sidebar to view its landing page. Categories include:
 
 The count next to each category shows how many approved components exist. A separate verified count shows how many in that category carry the Convex Verified badge.
 
-Desktop sidebar categories and mobile category pills link directly to category landing pages at `/components/categories/:slug`. The root "All" link points to `/components` (no trailing slash, because www.convex.dev redirects `/components/` to `/components`).
+The sidebar and the mobile category pills start with two views of the whole directory:
+
+- **Featured** (`/components`, the default) shows the Featured section, then a section for each category.
+- **All** (`/components?show=all`) shows every component in one list, in the current sort order, with no Featured section or category sections. It loads 24 at a time, with a "Load more" button for the next 24. Its count is the number of components in the directory.
+
+Switching between Featured and All keeps the sort you picked. The remaining items link directly to category landing pages at `/components/categories/:slug`. The Featured link points to `/components` (no trailing slash, because www.convex.dev redirects `/components/` to `/components`).
 
 ## Category landing pages
 
@@ -62,7 +71,7 @@ Each category has a dedicated page at `/components/categories/:slug` with:
 - Category title, description, and component counts (total and verified)
 - Scoped search within the category
 - Sort controls (downloads, newest, verified, updated, rating)
-- Paginated component grid (24 per page) with Previous/Next controls
+- Paginated component grid or list (24 per page) with Previous/Next controls, using the same Grid | List switch as the directory
 - Category sidebar with links to other categories
 
 ## Featured section
