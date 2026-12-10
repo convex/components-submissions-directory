@@ -121,7 +121,7 @@ The "Use with agents and CLI" section provides AI-friendly tools for installing 
 - **Copy prompt** button generates a pre-formatted prompt with package name, install command, and documentation URLs ready to paste into Claude, ChatGPT, or any AI assistant
 - **Agent-friendly summary** with install command, setup steps, and verification checklist
 
-- **MCP block** at the top of the section, shown only while the MCP server is turned on in Admin > API. Step 1 is the server URL (`https://www.convex.dev/components/mcp`) with a Copy URL button. Step 2 is a ready prompt that names the server and asks for this component's install guide. It is not tied to any one client. When the server is off the block is not rendered. See the [MCP documentation](/components/documentation/mcp).
+- **MCP block** at the top of the section, shown only while the MCP server is turned on in Admin > API. Step 1 is the server URL (`https://www.convex.dev/components/api/mcp`) with a Copy URL button. Step 2 is a ready prompt that names the server and asks for this component's install guide. It is not tied to any one client. When the server is off the block is not rendered. See the [MCP documentation](/components/documentation/mcp).
 
 ### Feature flags
 

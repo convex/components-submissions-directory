@@ -32,8 +32,6 @@ function extractSlug(pathname: string): string | null {
     "categories",
     "_img",
     "_src",
-    // The MCP server (netlify/_redirects), never a component page
-    "mcp",
   ];
   if (
     reserved.includes(slug) ||
@@ -803,12 +801,55 @@ async function componentMarkdownRedirect(
   });
 }
 
+// Forward a request for the old MCP URL to the Convex MCP endpoint as is.
+// The headers go along unchanged: the server reads the MCP protocol headers,
+// Origin, and the forwarding headers it keys rate limits on (see
+// MCP_CLIENT_ADDRESS_HEADERS in convex/http.ts).
+async function proxyLegacyMcpRequest(
+  request: Request,
+  siteUrl: string
+): Promise<Response> {
+  const headers = new Headers(request.headers);
+  headers.delete("host");
+  // MCP request bodies are small (the server caps them), so buffer the body
+  // rather than stream it
+  const body =
+    request.method === "POST" ? await request.arrayBuffer() : undefined;
+  const res = await fetch(`${siteUrl}/api/mcp/protocol`, {
+    method: request.method,
+    headers,
+    body,
+  });
+  // fetch has already decompressed the body
+  const responseHeaders = new Headers(res.headers);
+  responseHeaders.delete("content-encoding");
+  responseHeaders.delete("content-length");
+  return new Response(res.body, {
+    status: res.status,
+    headers: responseHeaders,
+  });
+}
+
 export default async (
   request: Request,
   context: { next: () => Promise<Response> }
 ) => {
   const url = new URL(request.url);
   const siteUrl = getConvexSiteUrl();
+
+  // The MCP server moved from /components/mcp to /components/api/mcp, so a
+  // GET of /components/mcp is the "mcp" component's page again. MCP clients
+  // set up with the old URL send POST (plus OPTIONS for CORS preflight and
+  // DELETE to end a session), which no page answers, so those still go to
+  // the server.
+  if (
+    (url.pathname === "/components/mcp" ||
+      url.pathname === "/components/mcp/") &&
+    request.method !== "GET" &&
+    request.method !== "HEAD"
+  ) {
+    return proxyLegacyMcpRequest(request, siteUrl);
+  }
 
   // Proxy sitemap.xml directly to Convex (redirects don't fire after edge fns)
   if (url.pathname === "/components/sitemap.xml") {

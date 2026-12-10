@@ -414,7 +414,7 @@ Main HTTP router with all API endpoints. Defines:
 - `/api/get-convex-llms.txt` and `/api/get-convex-markdown` endpoints serving the same formats filtered to official Convex team components (`isOfficialPackage`: `github.com/convex/` repo or `@convex-dev/` npm scope); back the `/components/get-convex-llms.txt` and `/components/get-convex.md` aliases. Shared `buildLlmsTxtBody`/`buildMarkdownIndexBody` builders generate both the full and official lists; each entry carries a `- Version:` line from `packages.version` and both headers open with a one-line agent instruction (`AGENT_INSTRUCTION_LINE`) to fetch a component's SKILL.md before writing code. Per-component markdown and llms.txt outputs include the same instruction pointing at the skill URL when a public skill exists
 - `/api/component-llms?slug=<slug>` endpoint serving llms.txt format for a single component
 
-MCP server (the Convex Components Directory MCP, public at `/components/mcp`):
+MCP server (the Convex Components Directory MCP, public at `/components/api/mcp`):
 - `/api/mcp/protocol` (POST): MCP requests. Checks the `Origin` header shape and a 16 KB body cap, runs `internal.mcp._gate` (admin toggle and rate limits: 503 when off, 429 with `Retry-After` when limited, also 429 when a burst makes the gate's writes collide), then hands the body and MCP headers to `handleMcpPost` in `shared/mcpServer.ts`. `mcpDataSource` supplies the data with one internal query per call and applies the same public rules as `/api/markdown` (`isPublicPackage`, `isSecurityHiddenPublicPackage`, `hasPublicSkill`). `mcpClientKey` builds the rate limit key: a salted (`MCP_RATE_LIMIT_SALT`) daily SHA-256 of the connecting IP plus the proxy address headers in `MCP_CLIENT_ADDRESS_HEADERS`. Nothing is logged.
 - `/api/mcp/protocol` (GET): a description of the server, Markdown by default and JSON with `?format=json` or `Accept: application/json`. 405 for `Accept: text/event-stream`. 503 when off.
 - `/api/mcp/protocol` (OPTIONS, DELETE): CORS preflight and 405.
@@ -882,7 +882,7 @@ Image URL helpers for public pages. `thumbnailImageProps(url, sizing)` turns a C
 
 ### `src/lib/agentEndpoints.ts`
 
-Typed config for the global machine-readable directory endpoints shown in the footer For Agents section: `llms.txt`, `llms-full.txt`, `components.json`, `components.md`, `get-convex-llms.txt` and `get-convex.md`. `AGENT_DISCOVERY_PHASE_1_ENABLED` (on since 2026-12-06) adds `llms-full.txt` and `components.json`; `MCP_SERVER_ENDPOINT` (`/components/mcp`) is added only when the caller passes `mcpEnabled: true`, which the footer does from `packages.getMcpAccess`. `getVisibleAgentEndpoints` returns the list to render.
+Typed config for the global machine-readable directory endpoints shown in the footer For Agents section: `llms.txt`, `llms-full.txt`, `components.json`, `components.md`, `get-convex-llms.txt` and `get-convex.md`. `AGENT_DISCOVERY_PHASE_1_ENABLED` (on since 2026-12-06) adds `llms-full.txt` and `components.json`; `MCP_SERVER_ENDPOINT` (`/components/api/mcp`) is added only when the caller passes `mcpEnabled: true`, which the footer does from `packages.getMcpAccess`. `getVisibleAgentEndpoints` returns the list to render.
 
 ### `src/lib/categories.ts`
 
@@ -922,7 +922,7 @@ Utility functions including `cn` for Tailwind class merging.
 
 ### `src/lib/mcpProfile.ts`
 
-MCP profile builder utilities. Builds MCP-compatible component profiles from package data for agent consumption. Uses `MCP_PROTOCOL_URL`, the public MCP server URL (`https://www.convex.dev/components/mcp`). Only the commented out install block in `AgentInstallSection.tsx` reads these configs today. All platform configs use direct URL-based Streamable HTTP transport (no npm package dependency). Includes:
+MCP profile builder utilities. Builds MCP-compatible component profiles from package data for agent consumption. Uses `MCP_PROTOCOL_URL`, the public MCP server URL (`https://www.convex.dev/components/api/mcp`). Only the commented out install block in `AgentInstallSection.tsx` reads these configs today. All platform configs use direct URL-based Streamable HTTP transport (no npm package dependency). Includes:
 - `buildMcpProfile`: Builds full MCP component profile for agent consumption
 - `buildMcpSearchResult`: Builds lightweight search result items
 - `isMcpReady`/`hasAiInstallSupport`: Badge readiness checks

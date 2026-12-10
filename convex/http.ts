@@ -1212,11 +1212,11 @@ function detectPackageManager(command: string): "npm" | "yarn" | "pnpm" | "bun" 
 // ============ MCP SERVER ============
 // The Convex Components Directory MCP: a public, read-only MCP server over
 // the same data as the llms.txt and markdown files above. Served at
-// /components/mcp (netlify/_redirects). No sign in and no request logging.
+// /components/api/mcp (netlify/_redirects). No sign in and no request logging.
 // Off until an admin turns it on (Admin > API); rate limited in convex/mcp.ts.
 // The protocol lives in shared/mcpServer.ts.
 
-const MCP_PUBLIC_URL = `${DIRECTORY_URL}/mcp`;
+const MCP_PUBLIC_URL = `${DIRECTORY_URL}/api/mcp`;
 
 function mcpServerHeaders(contentType: string): Record<string, string> {
   return {

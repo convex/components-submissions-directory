@@ -22,9 +22,6 @@ const SITE_ORIGIN = "https://www.convex.dev";
 // How long the pointer has to rest on a link before its data is prefetched
 const HOVER_INTENT_MS = 80;
 
-// The MCP server URL, proxied to Convex (netlify/_redirects)
-const MCP_PATH = "/components/mcp";
-
 // Paths under /components that are served by Netlify or Convex, not the app
 const NON_APP_PREFIXES = [
   "/components/callback",
@@ -42,10 +39,6 @@ export function isAppPath(pathname: string): boolean {
     return false;
   }
   if (NON_APP_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
-    return false;
-  }
-  // The MCP server. Exact match: a component slug can start with "mcp".
-  if (pathname === MCP_PATH || pathname === `${MCP_PATH}/`) {
     return false;
   }
   // Files such as get-convex.md, llms.txt or sitemap.xml

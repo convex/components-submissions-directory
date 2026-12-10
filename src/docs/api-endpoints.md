@@ -184,7 +184,7 @@ Guest requests are rejected when the admin toggle is off, when the `Origin` is n
 
 ## MCP endpoints
 
-The Convex Components Directory MCP is a public, read only MCP server at `https://www.convex.dev/components/mcp` (Convex route `/api/mcp/protocol`). It is off until an admin turns it on in Admin > API, and returns 503 while off. It needs no API key, is limited to 60 requests per minute per client and 600 per minute overall, and does not log requests. See the [MCP documentation](/components/documentation/mcp) for the tools, safety notes and test steps.
+The Convex Components Directory MCP is a public, read only MCP server at `https://www.convex.dev/components/api/mcp` (Convex route `/api/mcp/protocol`). It is off until an admin turns it on in Admin > API, and returns 503 while off. It needs no API key, is limited to 60 requests per minute per client and 600 per minute overall, and does not log requests. See the [MCP documentation](/components/documentation/mcp) for the tools, safety notes and test steps.
 
 ## Netlify aliases and edge functions
 
@@ -201,8 +201,8 @@ The Convex Components Directory MCP is a public, read only MCP server at `https:
 | `/components/badge/:slug` | `/api/badge?slug=:slug` (edge function) |
 | `/components/:slug` | OG meta injection edge function |
 | `/api/components/*` | REST API proxy to Convex |
-| `/components/mcp` | `/api/mcp/protocol` (MCP server, GET and POST) |
-| `/components/api/mcp` | `/api/mcp/protocol` (alias) |
+| `/components/api/mcp` | `/api/mcp/protocol` (MCP server, GET and POST) |
+| `/components/mcp` | `/api/mcp/protocol` for POST, OPTIONS and DELETE only (old MCP URL, kept for existing clients). GET is the `mcp` component's page |
 
 ## CORS
 

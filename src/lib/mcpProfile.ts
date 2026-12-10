@@ -169,7 +169,7 @@ export function hasAiInstallSupport(component: ComponentData): boolean {
  * Public URL of the Convex Components Directory MCP server
  * (netlify/_redirects proxies it to the Convex HTTP action).
  */
-const MCP_PROTOCOL_URL = "https://www.convex.dev/components/mcp";
+const MCP_PROTOCOL_URL = "https://www.convex.dev/components/api/mcp";
 const MCP_SERVER_NAME = "convex-components-directory";
 
 /**

@@ -1031,8 +1031,9 @@ function generateSlugFromName(npmPackageName: string): string {
   return npmPackageName;
 }
 
-// Slugs that would shadow a directory URL. /components/mcp is the MCP server.
-const RESERVED_SLUGS = new Set(["mcp"]);
+// Slugs that would shadow a directory URL. /components/api/* is served by
+// Netlify and Convex (the directory-page catalog and the MCP server).
+const RESERVED_SLUGS = new Set(["api"]);
 
 // Check if slug is already in use by another package (excluding the given packageId)
 async function isSlugTaken(
@@ -4289,7 +4290,7 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", "guestPreflightEnabled"))
     .first();
-  // Public read-only MCP server at /components/mcp
+  // Public read-only MCP server at /components/api/mcp
   const mcpEnabled = await ctx.db
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", MCP_ENABLED_SETTING_KEY))
