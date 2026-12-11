@@ -1781,6 +1781,36 @@ async function insertNewPackage(
     finalSlug = await generateUniqueSlug(ctx, finalSlug);
   }
 
+  // Rebuild skillMd when the slug was rewritten so its directory link matches the stored slug
+  let skillMd: string | undefined = args.skillMd;
+  if (
+    skillMd &&
+    finalSlug !== args.slug &&
+    args.generatedDescription &&
+    args.generatedUseCases &&
+    args.generatedHowItWorks
+  ) {
+    skillMd = buildSkillMdFromContent(
+      {
+        name: args.name,
+        componentName: args.componentName,
+        shortDescription: args.shortDescription,
+        description: args.description,
+        repositoryUrl: args.repositoryUrl,
+        npmUrl: args.npmUrl,
+        demoUrl: args.demoUrl,
+        installCommand: args.installCommand,
+        slug: finalSlug,
+        version: args.version,
+      },
+      {
+        description: args.generatedDescription,
+        useCases: args.generatedUseCases,
+        howItWorks: args.generatedHowItWorks,
+      },
+    );
+  }
+
   const packageId: Id<"packages"> = await ctx.db.insert("packages", {
     name: args.name,
     description: args.description,
@@ -1820,7 +1850,7 @@ async function insertNewPackage(
     readmeIncludedMarkdown: args.readmeIncludedMarkdown,
     readmeIncludeSource: args.readmeIncludeSource,
     contentModelVersion: args.contentModelVersion,
-    skillMd: args.skillMd,
+    skillMd,
   });
 
   if (args.submitterEmail) {

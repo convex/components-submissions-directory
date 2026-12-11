@@ -196,6 +196,9 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - Add a post deploy check that `curl -I` on a hashed asset returns `immutable`
 ## completed
 
+- [x] 2026-12-11 07:56 UTC Rebuild `skillMd` with the final slug on submission (Cubic P2 on PR #57)
+  - `insertNewPackage` in `convex/packages.ts` now regenerates `skillMd` with `buildSkillMdFromContent` when `generateUniqueSlug` rewrites the slug (reserved `api/*` prefix or a `-2` suffix), so the stored directory link points at the real page.
+  - Verified: `npx tsc -p convex --noEmit` clean, `npx tsx --test tests/mcp-server.test.ts` (41 pass, 0 fail).
 - [x] 2026-12-11 01:28 UTC Move directory MCP server to `/components/api/mcp` (PR #57) and resolve review findings
   - `/components/mcp` now serves the `@convex-dev/mcp` component page on `GET`/`HEAD` while `og-meta` forwards legacy MCP `POST`/`OPTIONS`/`DELETE` requests to Convex `/api/mcp/protocol` with a 16 KiB bounded body cap (`Content-Length` check plus bounded stream read).
   - Reserved `api` and `api/*` slug prefixes in `convex/packages.ts` (`isReservedSlug`, `isSlugTaken`, and `generateUniqueSlug`) so scoped `@api/*` packages cannot claim `/components/api/*` paths.
