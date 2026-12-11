@@ -801,6 +801,77 @@ async function componentMarkdownRedirect(
   });
 }
 
+// Matches MCP_MAX_BODY_BYTES in shared/mcpServer.ts so oversized legacy POSTs
+// fail fast at the edge instead of buffering unbounded payloads in memory.
+const LEGACY_MCP_MAX_BODY_BYTES = 16 * 1024;
+
+function legacyMcpPayloadTooLargeResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: null,
+      error: {
+        code: -32603,
+        message: `Request body too large. The limit is ${LEGACY_MCP_MAX_BODY_BYTES} bytes.`,
+      },
+    }),
+    {
+      status: 413,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        Vary: "Accept",
+        "X-Content-Type-Options": "nosniff",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers":
+          "Content-Type, Accept, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Mcp-Session-Id, Last-Event-ID",
+        "Access-Control-Max-Age": "86400",
+      },
+    }
+  );
+}
+
+// Read a request body up to maxBytes without buffering unbounded input.
+// Returns null if the body exceeds maxBytes.
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number
+): Promise<Uint8Array | null> {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    return null;
+  }
+  if (!request.body) {
+    return new Uint8Array(0);
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 // Forward a request for the old MCP URL to the Convex MCP endpoint as is.
 // The headers go along unchanged: the server reads the MCP protocol headers,
 // Origin, and the forwarding headers it keys rate limits on (see
@@ -809,12 +880,17 @@ async function proxyLegacyMcpRequest(
   request: Request,
   siteUrl: string
 ): Promise<Response> {
+  let body: Uint8Array | undefined;
+  if (request.method === "POST") {
+    const buffered = await readBoundedBody(request, LEGACY_MCP_MAX_BODY_BYTES);
+    if (buffered === null) {
+      return legacyMcpPayloadTooLargeResponse();
+    }
+    body = buffered;
+  }
   const headers = new Headers(request.headers);
   headers.delete("host");
-  // MCP request bodies are small (the server caps them), so buffer the body
-  // rather than stream it
-  const body =
-    request.method === "POST" ? await request.arrayBuffer() : undefined;
+  headers.delete("transfer-encoding");
   const res = await fetch(`${siteUrl}/api/mcp/protocol`, {
     method: request.method,
     headers,
