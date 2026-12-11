@@ -21,10 +21,11 @@
 /api/components/*       https://giant-grouse-674.convex.site/api/components/:splat     200!
 
 # Convex Components Directory MCP server (read-only, see convex/http.ts).
-# /components/mcp is the public URL; /components/api/mcp is an alias.
-# og-meta skips both paths (excludedPath in netlify.toml) so these fire.
-# Exact paths only: component slugs such as mcp-foo are unaffected.
-/components/mcp         https://giant-grouse-674.convex.site/api/mcp/protocol         200!
+# og-meta skips /components/api/* (excludedPath in netlify.toml) so this
+# fires. It lives under /components/api/ so it can't shadow a component page:
+# /components/mcp is the page for the component with the slug "mcp". MCP
+# clients set up with the old /components/mcp URL still work: og-meta proxies
+# their POST, OPTIONS and DELETE requests to Convex (see og-meta.ts).
 /components/api/mcp     https://giant-grouse-674.convex.site/api/mcp/protocol         200!
 
 # Build files that don't exist (an old chunk asked for by a tab left open

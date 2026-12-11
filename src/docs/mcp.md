@@ -6,8 +6,8 @@ It is off by default. An admin turns it on and off from **Admin > API**.
 
 | | |
 |---|---|
-| URL | `https://www.convex.dev/components/mcp` |
-| Alias | `https://www.convex.dev/components/api/mcp` |
+| URL | `https://www.convex.dev/components/api/mcp` |
+| Old URL | `https://www.convex.dev/components/mcp` still takes MCP requests (POST), so clients set up with it keep working. Opening it in a browser shows the `mcp` component's page |
 | Access | Read only. Public data only |
 | Sign in | None. No account and no API key |
 | Transport | Streamable HTTP (JSON over POST) |
@@ -27,7 +27,7 @@ The change applies right away. There is nothing to deploy.
 |---|---|---|
 | MCP requests (POST) | Answered | `503` with a short message |
 | Opening the URL (GET) | Shows what the server offers | `503` |
-| Site footer, For Agents list | Lists `/components/mcp` | Entry is hidden |
+| Site footer, For Agents list | Lists `/components/api/mcp` | Entry is hidden |
 | Rate limit counters | Written per request | Nothing is written |
 
 The toggle is the `mcpEnabled` row in the `adminSettings` table. Only signed in `@convex.dev` admins can change it. The REST API toggle on the same tab is separate: either can be on while the other is off.
@@ -110,7 +110,7 @@ The server has to be on.
 {
   "mcpServers": {
     "convex-components-directory": {
-      "url": "https://www.convex.dev/components/mcp"
+      "url": "https://www.convex.dev/components/api/mcp"
     }
   }
 }
@@ -119,7 +119,7 @@ The server has to be on.
 **Claude Code:**
 
 ```bash
-claude mcp add --transport http convex-components-directory https://www.convex.dev/components/mcp
+claude mcp add --transport http convex-components-directory https://www.convex.dev/components/api/mcp
 ```
 
 **Claude (web and desktop).** Settings > Connectors > Add custom connector, then paste the URL.
@@ -133,12 +133,19 @@ claude mcp add --transport http convex-components-directory https://www.convex.d
 Work through these in order. The commands use the production URL. For a deploy preview, swap in the preview host. For local work, use your dev deployment directly: `https://<your-dev-deployment>.convex.site/api/mcp/protocol`.
 
 ```bash
-MCP=https://www.convex.dev/components/mcp
+MCP=https://www.convex.dev/components/api/mcp
 ```
 
 ### 1. Before you deploy to production
 
-In the Convex dashboard for production, open **Data > packages** and filter by `slug` equals `mcp`. There should be no row. If a component already has that slug, give it a new slug first, because `/components/mcp` now belongs to the server.
+In the Convex dashboard for production, open **Data > packages** and filter by `slug` equals `api`. There should be no row. If a component already has that slug, give it a new slug first, because `/components/api/` belongs to the site and the server.
+
+The server used to live at `/components/mcp`, which hid the page of the component with the slug `mcp`. Check that `https://www.convex.dev/components/mcp` opens that component's page in a browser, and that a POST to it still reaches the server:
+
+```bash
+curl -i -X POST https://www.convex.dev/components/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
 
 ### 2. Off state
 
@@ -150,13 +157,13 @@ curl -i -X POST $MCP -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-Both should return `503` and a JSON message that the server is turned off. The site footer should not list `/components/mcp`.
+Both should return `503` and a JSON message that the server is turned off. The site footer should not list `/components/api/mcp`.
 
 If you get HTML instead of JSON, the request reached the site instead of Convex. See Troubleshooting.
 
 ### 3. Turn it on
 
-Flip the toggle in **Admin > API**. Reload any page: the footer's For Agents list now has `/components/mcp` with a Copy button.
+Flip the toggle in **Admin > API**. Reload any page: the footer's For Agents list now has `/components/api/mcp` with a Copy button.
 
 ### 4. Open the URL
 
@@ -257,9 +264,9 @@ A component whose slug only starts with `mcp` (for example `mcp-something`) stil
 | Symptom | Cause | Fix |
 |---|---|---|
 | `503` and "turned off" | The toggle is off | Turn it on in Admin > API |
-| HTML page instead of JSON | The request reached the site, not Convex | Check the `/components/mcp` lines in `netlify/_redirects` and the `excludedPath` list in `netlify.toml`, then redeploy the site |
+| HTML page instead of JSON | The request reached the site, not Convex | Check the `/components/api/mcp` line in `netlify/_redirects` and the `/components/api/*` entry in the `excludedPath` list in `netlify.toml`, then redeploy the site. For the old `/components/mcp` URL, check the legacy MCP proxy in `netlify/edge-functions/og-meta.ts` |
 | `404` from Convex | Convex was not deployed, or the site was deployed first | Deploy Convex |
-| GET works, POST fails with `404` or `405` | A proxy in front of the site does not forward POST | The `www.convex.dev` proxy must forward POST for `/components/mcp`. Until then, clients can use the Convex URL directly: `https://giant-grouse-674.convex.site/api/mcp/protocol` |
+| GET works, POST fails with `404` or `405` | A proxy in front of the site does not forward POST | The `www.convex.dev` proxy must forward POST for `/components/api/mcp` (and `/components/mcp` for old clients). Until then, clients can use the Convex URL directly: `https://giant-grouse-674.convex.site/api/mcp/protocol` |
 | `400` "Header mismatch" from a new client | A proxy dropped the `MCP-Protocol-Version`, `Mcp-Method` or `Mcp-Name` header | Allow those headers through the proxy |
 | `429` for everyone at once | Callers share one rate limit bucket because the proxies hide their address | Find which header carries the real caller address and add it to `MCP_CLIENT_ADDRESS_HEADERS` in `convex/http.ts` |
 | `429` for one person | They passed 60 requests in a minute | Wait a minute |
@@ -273,8 +280,9 @@ A component whose slug only starts with `mcp` (for example `mcp-something`) stil
 | `convex/http.ts` | The `/api/mcp/protocol` routes, response headers, and the data the tools read |
 | `convex/mcp.ts` | The on/off check, the rate limits and the hourly cleanup |
 | `convex/convex.config.ts` | Mounts the rate limiter component as `mcpRateLimiter` |
-| `convex/packages.ts` | The `mcpEnabled` setting, the `getMcpAccess` query, the search and lookup queries, and the reserved `mcp` slug |
-| `netlify/_redirects`, `netlify.toml` | Send `/components/mcp` to Convex |
+| `convex/packages.ts` | The `mcpEnabled` setting, the `getMcpAccess` query, the search and lookup queries, and the reserved `api` slug |
+| `netlify/_redirects`, `netlify.toml` | Send `/components/api/mcp` to Convex |
+| `netlify/edge-functions/og-meta.ts` | Sends MCP requests (anything but GET and HEAD) for the old `/components/mcp` URL to Convex |
 | `tests/mcp-server.test.ts` | Protocol tests. Run with `node --test tests/*.test.ts` |
 
 Each POST runs one gate mutation (toggle, then limits) and then one read query for the tool. Nothing else.

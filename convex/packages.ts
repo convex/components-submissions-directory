@@ -1031,8 +1031,18 @@ function generateSlugFromName(npmPackageName: string): string {
   return npmPackageName;
 }
 
-// Slugs that would shadow a directory URL. /components/mcp is the MCP server.
-const RESERVED_SLUGS = new Set(["mcp"]);
+// Slugs that would shadow a directory URL. /components/api/* is served by
+// Netlify and Convex (the directory-page catalog and the MCP server).
+const RESERVED_SLUGS = new Set(["api"]);
+
+function isReservedSlug(slug: string): boolean {
+  const normalized = slug.trim().toLowerCase();
+  if (RESERVED_SLUGS.has(normalized)) return true;
+  const slashIndex = normalized.indexOf("/");
+  return (
+    slashIndex !== -1 && RESERVED_SLUGS.has(normalized.slice(0, slashIndex))
+  );
+}
 
 // Check if slug is already in use by another package (excluding the given packageId)
 async function isSlugTaken(
@@ -1040,7 +1050,7 @@ async function isSlugTaken(
   slug: string,
   excludePackageId?: Id<"packages">,
 ): Promise<boolean> {
-  if (RESERVED_SLUGS.has(slug.trim().toLowerCase())) return true;
+  if (isReservedSlug(slug)) return true;
   const existing = await ctx.db
     .query("packages")
     .withIndex("by_slug", (q) => q.eq("slug", slug))
@@ -1059,16 +1069,26 @@ async function generateUniqueSlug(
 ): Promise<string> {
   if (!baseSlug) return "";
 
+  // Rewrite a reserved scope prefix (e.g. "api/foo" -> "api-foo") so appending
+  // numeric suffixes does not stay trapped under the reserved path prefix.
+  const normalizedBase = baseSlug.trim();
+  const slashIndex = normalizedBase.indexOf("/");
+  const safeBaseSlug =
+    slashIndex !== -1 &&
+    RESERVED_SLUGS.has(normalizedBase.slice(0, slashIndex).toLowerCase())
+      ? `${normalizedBase.slice(0, slashIndex)}-${normalizedBase.slice(slashIndex + 1)}`
+      : normalizedBase;
+
   // Check base slug first
-  if (!(await isSlugTaken(ctx, baseSlug, excludePackageId))) {
-    return baseSlug;
+  if (!(await isSlugTaken(ctx, safeBaseSlug, excludePackageId))) {
+    return safeBaseSlug;
   }
 
   // Append numeric suffix until unique
   let suffix = 2;
   const maxAttempts = 100;
   while (suffix <= maxAttempts) {
-    const candidate = `${baseSlug}-${suffix}`;
+    const candidate = `${safeBaseSlug}-${suffix}`;
     if (!(await isSlugTaken(ctx, candidate, excludePackageId))) {
       return candidate;
     }
@@ -1076,7 +1096,7 @@ async function generateUniqueSlug(
   }
 
   // Fallback: append timestamp if all numeric suffixes exhausted
-  return `${baseSlug}-${Date.now()}`;
+  return `${safeBaseSlug}-${Date.now()}`;
 }
 
 const fetchNpmPackageReturnValidator = v.object({
@@ -1761,6 +1781,36 @@ async function insertNewPackage(
     finalSlug = await generateUniqueSlug(ctx, finalSlug);
   }
 
+  // Rebuild skillMd when the slug was rewritten so its directory link matches the stored slug
+  let skillMd: string | undefined = args.skillMd;
+  if (
+    skillMd &&
+    finalSlug !== args.slug &&
+    args.generatedDescription &&
+    args.generatedUseCases &&
+    args.generatedHowItWorks
+  ) {
+    skillMd = buildSkillMdFromContent(
+      {
+        name: args.name,
+        componentName: args.componentName,
+        shortDescription: args.shortDescription,
+        description: args.description,
+        repositoryUrl: args.repositoryUrl,
+        npmUrl: args.npmUrl,
+        demoUrl: args.demoUrl,
+        installCommand: args.installCommand,
+        slug: finalSlug,
+        version: args.version,
+      },
+      {
+        description: args.generatedDescription,
+        useCases: args.generatedUseCases,
+        howItWorks: args.generatedHowItWorks,
+      },
+    );
+  }
+
   const packageId: Id<"packages"> = await ctx.db.insert("packages", {
     name: args.name,
     description: args.description,
@@ -1800,7 +1850,7 @@ async function insertNewPackage(
     readmeIncludedMarkdown: args.readmeIncludedMarkdown,
     readmeIncludeSource: args.readmeIncludeSource,
     contentModelVersion: args.contentModelVersion,
-    skillMd: args.skillMd,
+    skillMd,
   });
 
   if (args.submitterEmail) {
@@ -4289,7 +4339,7 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", "guestPreflightEnabled"))
     .first();
-  // Public read-only MCP server at /components/mcp
+  // Public read-only MCP server at /components/api/mcp
   const mcpEnabled = await ctx.db
     .query("adminSettings")
     .withIndex("by_key", (q) => q.eq("key", MCP_ENABLED_SETTING_KEY))

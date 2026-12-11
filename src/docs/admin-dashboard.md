@@ -119,7 +119,7 @@ The API tab provides REST API management:
 
 It also holds the switch for the MCP server:
 
-- **Convex Components Directory MCP** - Turns the public, read only MCP server at `/components/mcp` on or off (defaults to off). When off, the server returns 503 and its URL is removed from the site footer. This toggle is separate from the REST API toggle. MCP requests are rate limited and are not logged, so they do not appear in the analytics dashboard. See the [MCP documentation](/components/documentation/mcp) for how it works and how to test it
+- **Convex Components Directory MCP** - Turns the public, read only MCP server at `/components/api/mcp` on or off (defaults to off). When off, the server returns 503 and its URL is removed from the site footer. This toggle is separate from the REST API toggle. MCP requests are rate limited and are not logged, so they do not appear in the analytics dashboard. See the [MCP documentation](/components/documentation/mcp) for how it works and how to test it
 
 ## Stats overview
 

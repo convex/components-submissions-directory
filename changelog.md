@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `mcp` component's page shows again: the directory MCP server moved from `/components/mcp` to `/components/api/mcp` (2026-12-10)
+  - `/components/mcp` is the page of the component with the slug `mcp`, but the server took that URL, so opening the page showed the server's Markdown description. A GET of `/components/mcp` now renders the component page.
+  - MCP clients set up with the old URL keep working: the og-meta edge function forwards POST, OPTIONS and DELETE requests for `/components/mcp` to the server, enforcing the same 16 KiB request body limit at the edge before buffering.
+  - Reserved slugs now block `api` and `api/*` prefixes instead of `mcp`.
+  - When a submitted slug is rewritten (reserved `api/*` prefix or a numeric suffix for duplicates), the saved agent skill file now links to the final slug instead of the original one (2026-12-11 07:56 UTC).
+  - Files: `netlify/_redirects`, `netlify.toml`, `netlify/edge-functions/og-meta.ts`, `src/lib/router.ts`, `src/lib/agentEndpoints.ts`, `src/lib/mcpProfile.ts`, `convex/http.ts`, `convex/packages.ts`, `tests/mcp-server.test.ts`, `src/docs/mcp.md`, `src/docs/admin-dashboard.md`, `src/docs/api-endpoints.md`, `src/docs/component-detail.md`, `files.md`, `task.md`
+
 ### Changed
 
 - Unified header icon tooltips using `HoverTooltip` (2026-12-08 23:16 UTC)

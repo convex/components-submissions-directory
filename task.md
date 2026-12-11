@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-11 01:28 UTC. Adopted PR #57 moving the directory MCP server from `/components/mcp` to `/components/api/mcp` so `@convex-dev/mcp` renders at `/components/mcp` again, and resolved all three Cubic review findings: blocked `api` and `api/*` slug prefixes in `convex/packages.ts` (`isSlugTaken` and `generateUniqueSlug`), enforced a 16 KiB bounded body cap in `proxyLegacyMcpRequest` in `netlify/edge-functions/og-meta.ts`, and synced `changelog.md`, `files.md`, and `task.md`. `npx tsc -b --pretty false`, `npx tsc -p convex --noEmit`, `node --test tests/*.test.ts` (69 pass), and `npm run build` pass.
+
 Session updates complete on 2026-12-09 00:32 UTC. Replaced the header grid/list button with a Grid | List switch next to the results (directory and category pages), renamed the sidebar's "All" to "Featured", and added an All list at `/components?show=all`.
 
 Session updates complete on 2026-12-08 23:16 UTC. Swapped the remaining native `title` tooltips on header icon controls (`HeaderSearch`, desktop Notifications bell, and the Convex Home, Documentation, GitHub, and Discord links) to the portal `HoverTooltip` component with an optional `disabled` prop so tooltips stay hidden while the search or notifications dropdown is open, and added `aria-label` attributes to the external icon links. `npx tsc -b --pretty false` and `npm run build` pass.
@@ -194,6 +196,14 @@ Previous session: 2026-09-21 03:25 UTC. gitlab.com repositories are accepted eve
   - Add a post deploy check that `curl -I` on a hashed asset returns `immutable`
 ## completed
 
+- [x] 2026-12-11 07:56 UTC Rebuild `skillMd` with the final slug on submission (Cubic P2 on PR #57)
+  - `insertNewPackage` in `convex/packages.ts` now regenerates `skillMd` with `buildSkillMdFromContent` when `generateUniqueSlug` rewrites the slug (reserved `api/*` prefix or a `-2` suffix), so the stored directory link points at the real page.
+  - Verified: `npx tsc -p convex --noEmit` clean, `npx tsx --test tests/mcp-server.test.ts` (41 pass, 0 fail).
+- [x] 2026-12-11 01:28 UTC Move directory MCP server to `/components/api/mcp` (PR #57) and resolve review findings
+  - `/components/mcp` now serves the `@convex-dev/mcp` component page on `GET`/`HEAD` while `og-meta` forwards legacy MCP `POST`/`OPTIONS`/`DELETE` requests to Convex `/api/mcp/protocol` with a 16 KiB bounded body cap (`Content-Length` check plus bounded stream read).
+  - Reserved `api` and `api/*` slug prefixes in `convex/packages.ts` (`isReservedSlug`, `isSlugTaken`, and `generateUniqueSlug`) so scoped `@api/*` packages cannot claim `/components/api/*` paths.
+  - Updated MCP endpoint URLs, tests, and docs (`netlify/_redirects`, `netlify.toml`, `netlify/edge-functions/og-meta.ts`, `src/lib/router.ts`, `src/lib/agentEndpoints.ts`, `src/lib/mcpProfile.ts`, `convex/http.ts`, `convex/packages.ts`, `tests/mcp-server.test.ts`, `src/docs/mcp.md`, `src/docs/admin-dashboard.md`, `src/docs/api-endpoints.md`, `src/docs/component-detail.md`, `changelog.md`, `files.md`, `task.md`).
+  - Verified: `npx tsc -b --pretty false`, `npx tsc -p convex --noEmit`, `node --test tests/*.test.ts` (69 pass, 0 fail), and `npm run build` pass. Pending: deploy Convex + Netlify and run post-deploy `curl` checks against production.
 - [x] 2026-12-06 04:14 UTC MCP block on component pages (addendum in `prds/read-only-mcp-server.md`)
   - "Use with agents and CLI" now starts with an MCP block: step 1 is the server URL with Copy URL, step 2 is a prompt that names the server and calls `get_install_guide` for the component. Works in any MCP client; no Cursor button and no client tabs, by request.
   - Shown only while `packages.getMcpAccess` reports the server on. Off means the block is not rendered.

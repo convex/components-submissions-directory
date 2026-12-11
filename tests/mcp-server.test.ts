@@ -699,7 +699,7 @@ test("slug input accepts package names and page URLs", () => {
 // ============ Description served on GET ============
 
 test("the JSON and Markdown descriptions name the server and every tool", () => {
-  const endpoint = `${BASE}/mcp`;
+  const endpoint = `${BASE}/api/mcp`;
   const json = buildMcpDiscovery(endpoint);
   assert.equal(json.title, "Convex Components Directory MCP");
   assert.equal(json.endpoint, endpoint);
