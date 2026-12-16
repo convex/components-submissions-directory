@@ -208,14 +208,6 @@
       "source": "convex/agent-skills",
       "sourceType": "github"
     },
-    "convex-quickstart": {
-      "commit": "603f4920e15334e26614dcdca44816a4007ee255",
-      "computedHash": "3eac9a178d108ca79a80816f9d29c92e3c69c84e1d971a08c722bd07e0f91e2d",
-      "installMode": "copy",
-      "skillPath": "skills/convex-quickstart/SKILL.md",
-      "source": "convex/agent-skills",
-      "sourceType": "github"
-    },
     "convex-reviewer": {
       "commit": "13849038a4d674250dceac448da2ae1a846d4d28",
       "computedHash": "87bb20b72bc424876773f06fa11fd5f147396b472a7e49924deb003a15ede369",
