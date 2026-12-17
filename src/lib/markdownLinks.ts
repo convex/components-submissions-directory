@@ -6,6 +6,7 @@
 // resolving against the app origin (which 404s).
 
 import { parseRepoUrl, repoBlobUrl, repoRawUrl } from "../../shared/repoUrl";
+import { parseSrcset, srcsetHasNonHttpScheme } from "../../shared/srcset";
 
 /**
  * Resolve a relative/root-relative target to a repo-relative path (incl. any
@@ -69,4 +70,30 @@ export function resolveRepositoryImageSrc(
   } catch {
     return src;
   }
+}
+
+/**
+ * Resolve a <source srcset> the way <img src> is resolved. This is what keeps
+ * srcset safe on the page (rehype-sanitize can't check a list of URLs), so a
+ * srcset with any non-http(s) candidate is dropped whole.
+ */
+export function resolveRepositorySrcSet(
+  srcSet?: string,
+  repositoryUrl?: string,
+): string | undefined {
+  if (!srcSet || srcsetHasNonHttpScheme(srcSet)) return undefined;
+  const resolved: string[] = [];
+  for (const { url, descriptor } of parseSrcset(srcSet)) {
+    // eslint-disable-next-line no-control-regex
+    const src = resolveRepositoryImageSrc(url.replace(/[\x00-\x20]/g, ""), repositoryUrl);
+    if (src) resolved.push(descriptor ? `${src} ${descriptor}` : src);
+  }
+  if (resolved.length === 0) return undefined;
+  // Resolving can change where candidates split (a URL that now ends in ","
+  // turns its descriptor into a new candidate), so check the output again
+  const output = resolved.join(", ");
+  if (srcsetHasNonHttpScheme(output) || parseSrcset(output).length !== resolved.length) {
+    return undefined;
+  }
+  return output;
 }

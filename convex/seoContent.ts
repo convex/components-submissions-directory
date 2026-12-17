@@ -18,6 +18,7 @@ import {
 import { buildSkillMdFromContent } from "../shared/buildSkillMd";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { stripUnsafeHtml } from "../shared/sanitizeMarkdown";
+import { cleanReadmeForListing } from "../shared/readmeListing";
 import {
   parseRepoUrl,
   repoHostLabel,
@@ -145,7 +146,8 @@ function encodeGitHubPath(path: string): string {
     .join("/");
 }
 
-// Clean README content (strip badges, HTML comments, images) without truncating
+// Clean README content for the AI prompt (strip badges, HTML comments, images)
+// without truncating. Listings use cleanReadmeForListing, which keeps images.
 function sanitizeReadme(readme: string): string {
   return readme
     .replace(/\r/g, "")
@@ -240,9 +242,11 @@ function parseReadmeTarget(
 function buildReadmeResult(path: string, rawText: string): GitHubReadmeResult | null {
   const full = sanitizeReadme(rawText);
   const forPrompt = sanitizeReadmeForPrompt(rawText);
-  if (!full) return null;
+  // A README of only images is empty for the prompt but still worth listing
+  if (!full && !cleanReadmeForListing(rawText)) return null;
   return {
-    content: `From the ${path}\n\n${forPrompt}`,
+    // Empty when only images were left, so the prompt gets no bare header
+    content: forPrompt ? `From the ${path}\n\n${forPrompt}` : "",
     rawContent: forPrompt,
     fullContent: full,
     rawFullContent: rawText,
@@ -801,14 +805,16 @@ function extractRawReadmeIncludeBlock(
     if (extracted) {
       // Light cleanup on the marked block: authors chose this content on purpose,
       // so only strip comments, the Convex badge, unsafe HTML, and normalize whitespace.
+      // Trim before stripUnsafeHtml, not after: trimming its output could
+      // turn an indented code line back into raw HTML
       const cleaned = stripUnsafeHtml(
         stripConvexBadge(
           extracted
             .replace(/\r/g, "")
             .replace(/<!--[\s\S]*?-->/g, "")
             .replace(/\n{3,}/g, "\n\n")
-        )
-      ).trim();
+        ).trim()
+      );
       if (cleaned) {
         return {
           markdown: cleaned,
@@ -818,9 +824,10 @@ function extractRawReadmeIncludeBlock(
     }
   }
 
-  // No markers: fall back to the fully sanitized README (same output as before)
+  // No markers: show the whole README. sanitizeReadme is for the AI prompt and
+  // drops images, so the listing gets a cleanup that only removes badge rows.
   return {
-    markdown: stripUnsafeHtml(stripConvexBadge(sanitizeReadme(rawReadmeContent))),
+    markdown: stripUnsafeHtml(stripConvexBadge(cleanReadmeForListing(rawReadmeContent))),
     source: "full" as const,
   };
 }

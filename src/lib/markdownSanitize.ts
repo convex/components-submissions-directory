@@ -60,7 +60,10 @@ export const markdownSanitizeSchema: SanitizeSchema = {
     svg: [["className", "octicon"], "viewBox", "width", "height", "ariaHidden"],
     path: ["d"],
     video: ["src", "poster", "controls", "loop", "muted", "playsInline"],
-    source: [...(defaultAttributes.source ?? []), "src", "type"],
+    // srcset is a list of URLs, which protocols can't check (it reads
+    // "a.png 1x, https" as a scheme). MarkdownRenderer's source handler drops
+    // any srcset with a non-http(s) candidate instead.
+    source: [...(defaultAttributes.source ?? []), "src", "type", "media"],
   },
   protocols: {
     ...defaultSchema.protocols,

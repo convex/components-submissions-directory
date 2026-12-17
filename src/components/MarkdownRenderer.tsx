@@ -9,6 +9,7 @@ import CodeBlock from "./CodeBlockLazy";
 import {
   resolveRepositoryImageSrc,
   resolveRepositoryMarkdownHref,
+  resolveRepositorySrcSet,
 } from "../lib/markdownLinks";
 import {
   markdownSanitizeSchema,
@@ -60,6 +61,28 @@ function buildComponents(repositoryUrl?: string) {
           alt={alt || ""}
           className="max-w-full rounded-lg"
           loading="lazy"
+        />
+      );
+    },
+    // <picture> light/dark banners: relative srcset resolves against the repo
+    // and <video><source src> children resolve the same way (a <video src>
+    // or poster attribute isn't rewritten)
+    source({
+      srcSet,
+      src,
+      type,
+      media,
+      width,
+      height,
+    }: ComponentPropsWithoutRef<"source">) {
+      return (
+        <source
+          srcSet={resolveRepositorySrcSet(srcSet, repositoryUrl)}
+          src={resolveRepositoryImageSrc(src, repositoryUrl)}
+          type={type}
+          media={media}
+          width={width}
+          height={height}
         />
       );
     },
