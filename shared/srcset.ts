@@ -20,18 +20,23 @@ export function parseSrcset(value: string): SrcsetCandidate[] {
     if (i >= value.length) break;
     const start = i;
     while (i < value.length && !isSpace(value[i])) i++;
-    let url = value.slice(start, i);
+    let end = i;
+    while (end > start && value[end - 1] === ",") end--;
+    const url = value.slice(start, end);
     let descriptor = "";
-    if (url.endsWith(",")) {
-      url = url.replace(/,+$/, "");
-    } else {
+    if (end === i) {
+      // Parentheses don't nest: the first ")" ends them, as in the spec
       const descriptorStart = i;
-      let depth = 0;
+      let inParens = false;
       while (i < value.length) {
         const ch = value[i];
-        if (ch === "(") depth++;
-        else if (ch === ")") depth--;
-        else if (ch === "," && depth <= 0) break;
+        if (inParens) {
+          if (ch === ")") inParens = false;
+        } else if (ch === "(") {
+          inParens = true;
+        } else if (ch === ",") {
+          break;
+        }
         i++;
       }
       descriptor = value.slice(descriptorStart, i).trim();
@@ -47,8 +52,18 @@ export function parseSrcset(value: string): SrcsetCandidate[] {
 // eslint-disable-next-line no-control-regex
 const IGNORED_URL_CHARS_RE = /[\x00-\x20]/g;
 
-/** The URL's scheme as a browser would read it ("" for relative URLs). */
-export function urlScheme(url: string): string {
-  const match = /^([a-zA-Z][a-zA-Z\d+.-]*):/.exec(url.replace(IGNORED_URL_CHARS_RE, ""));
-  return match ? match[1].toLowerCase() : "";
+/**
+ * True when anything that could start a candidate (the beginning, or just
+ * after a comma, once ignorable characters are gone) has a scheme other than
+ * http(s). Deliberately stricter than parseSrcset, so entity or descriptor
+ * tricks that make a browser split candidates differently can't hide one.
+ */
+export function srcsetHasNonHttpScheme(value: string): boolean {
+  const compact = value.replace(IGNORED_URL_CHARS_RE, "");
+  for (const match of compact.matchAll(/(?:^|,)([a-zA-Z][a-zA-Z\d+.-]*):/g)) {
+    const scheme = match[1].toLowerCase();
+    if (scheme !== "http" && scheme !== "https") return true;
+  }
+  return false;
 }
+

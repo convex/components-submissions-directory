@@ -17,7 +17,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { normalizeMarkdown } from "./normalizeMarkdown";
-import { parseSrcset } from "./srcset";
+import { srcsetHasNonHttpScheme } from "./srcset";
 
 // Removed together with everything up to their closing tag
 const ELEMENTS_WITH_CONTENT = new Set([
@@ -101,10 +101,10 @@ function isUnsafeUrl(rawValue: string): boolean {
   return UNSAFE_URL_RE.test(compact);
 }
 
-// Unsafe when any candidate is, with candidates split the way browsers do
+// Unsafe when anything that could be a candidate has a non-http(s) scheme
 function isUnsafeUrlList(rawValue: string): boolean {
   const unquoted = rawValue.replace(/^["']|["']$/g, "");
-  return parseSrcset(decodeUrlEntities(unquoted)).some(({ url }) => isUnsafeUrl(url));
+  return srcsetHasNonHttpScheme(decodeUrlEntities(unquoted));
 }
 
 function cleanTag(tag: string): string {

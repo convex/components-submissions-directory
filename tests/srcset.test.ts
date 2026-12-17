@@ -2,7 +2,7 @@
 // Run with: node --test tests/*.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseSrcset, urlScheme } from "../shared/srcset.ts";
+import { parseSrcset, srcsetHasNonHttpScheme } from "../shared/srcset.ts";
 
 test("splits candidates the way browsers do", () => {
   assert.deepEqual(parseSrcset("a.png 1x, b.png 2x"), [
@@ -24,10 +24,35 @@ test("splits candidates the way browsers do", () => {
   ]);
 });
 
-test("reads schemes through the characters browsers ignore", () => {
-  assert.equal(urlScheme("\x01javascript:alert(1)"), "javascript");
-  assert.equal(urlScheme("java\tscript:alert(1)"), "javascript");
-  assert.equal(urlScheme("HTTPS://x"), "https");
-  assert.equal(urlScheme("./docs/a.png"), "");
-  assert.equal(urlScheme("//cdn/x.png"), "");
+test("parentheses in descriptors don't nest", () => {
+  assert.deepEqual(parseSrcset("https://a.example/x.png ((x), data:image/svg+xml,<svg/>").map((c) => c.url), [
+    "https://a.example/x.png",
+    "data:image/svg+xml,<svg/>",
+  ]);
+});
+
+test("flags any candidate start with a non-http scheme", () => {
+  const unsafe = [
+    "https://a.example/x.png ((x), javascript:alert(1)",
+    "https://a.example/x.png,\tjavascript:alert(1)",
+    "https://a.example/x.png\n1x,javascript:alert(1)",
+    "https://a.example/x.png (), javascript:alert(1)",
+    "https://a/x.png 1x, \x01javascript:alert(1) 2x",
+    "data:image/png;base64,AAA",
+    "banner.png 1x, JAVASCRIPT:alert(1) 2x",
+  ];
+  for (const value of unsafe) assert.equal(srcsetHasNonHttpScheme(value), true, value);
+  const safe = [
+    "banner.png 1x, https://cdn.example/banner@2x.png 2x",
+    "https://res.cloudinary.com/demo/w_400,h_300/banner.png 1x",
+    "./docs/dark.png",
+    "//cdn/x.png 2x",
+  ];
+  for (const value of safe) assert.equal(srcsetHasNonHttpScheme(value), false, value);
+});
+
+test("stays fast on long comma runs", () => {
+  const start = performance.now();
+  parseSrcset(`a${",".repeat(200_000)}x,`);
+  assert.ok(performance.now() - start < 500);
 });
