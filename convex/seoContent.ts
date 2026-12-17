@@ -245,7 +245,8 @@ function buildReadmeResult(path: string, rawText: string): GitHubReadmeResult | 
   // A README of only images is empty for the prompt but still worth listing
   if (!full && !cleanReadmeForListing(rawText)) return null;
   return {
-    content: `From the ${path}\n\n${forPrompt}`,
+    // Empty when only images were left, so the prompt gets no bare header
+    content: forPrompt ? `From the ${path}\n\n${forPrompt}` : "",
     rawContent: forPrompt,
     fullContent: full,
     rawFullContent: rawText,

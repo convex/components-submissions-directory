@@ -65,7 +65,8 @@ function buildComponents(repositoryUrl?: string) {
       );
     },
     // <picture> light/dark banners: relative srcset resolves against the repo
-    // and <video> sources resolve the same way
+    // and <video><source src> children resolve the same way (a <video src>
+    // or poster attribute isn't rewritten)
     source({
       srcSet,
       src,

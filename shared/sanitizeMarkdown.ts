@@ -95,7 +95,9 @@ function decodeUrlEntities(value: string): string {
     )
     .replace(/&colon;/gi, ":")
     .replace(/&comma;/gi, ",")
-    .replace(/&(?:tab|newline);/gi, "");
+    .replace(/&(?:tab|newline);/gi, "")
+    // Last, as a browser decodes once: "&amp;#106;" is the text "&#106;"
+    .replace(/&amp;/gi, "&");
 }
 
 function isUnsafeUrl(rawValue: string): boolean {
@@ -107,12 +109,14 @@ function isUnsafeUrl(rawValue: string): boolean {
 }
 
 // Unsafe when anything that could be a candidate has a non-http(s) scheme.
-// A named entity left after decoding (&period;, &plus;, ...) could be part of
-// a scheme, so those count as unsafe too.
+// A named reference left after decoding (&period;, &plus;, ...) could be
+// part of a scheme, so those count as unsafe too.
 function isUnsafeUrlList(rawValue: string): boolean {
   const unquoted = rawValue.replace(/^["']|["']$/g, "");
   const decoded = decodeUrlEntities(unquoted);
-  return /&[a-z][a-z\d]*;?/i.test(decoded) || srcsetHasNonHttpScheme(decoded);
+  // Only references with a ";" count: a browser leaves "&h=300" in a query
+  // string alone, and the legacy forms without one never make scheme letters
+  return /&[a-z][a-z\d]*;/i.test(decoded) || srcsetHasNonHttpScheme(decoded);
 }
 
 const SCRIPT_ATTR_NAME_RE = /^(?:on[a-z0-9_-]+|srcdoc|formaction)$/;
