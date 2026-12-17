@@ -205,6 +205,8 @@ interface Tag {
   closing: boolean;
   // Index just past the tag's ">", or the end of the input
   end: number;
+  // False when the input ended first (no ">", or inside a quoted value)
+  complete: boolean;
 }
 
 // Reads the tag starting at html[start] ("<" then a letter, or "</" then a
@@ -222,7 +224,7 @@ function readTag(html: string, start: number): Tag {
 
   while (i < length) {
     const ch = html[i];
-    if (ch === ">") return { name, closing, end: i + 1 };
+    if (ch === ">") return { name, closing, end: i + 1, complete: true };
     if (isHtmlSpace(ch) || ch === "/") {
       i++;
       continue;
@@ -245,13 +247,13 @@ function readTag(html: string, start: number): Tag {
     const quote = html[i];
     if (quote === '"' || quote === "'") {
       const close = html.indexOf(quote, i + 1);
-      if (close === -1) return { name, closing, end: length };
+      if (close === -1) return { name, closing, end: length, complete: false };
       i = close + 1;
     } else {
       while (i < length && !isHtmlSpace(html[i]) && html[i] !== ">") i++;
     }
   }
-  return { name, closing, end: length };
+  return { name, closing, end: length, complete: false };
 }
 
 // Where a "<!" declaration ends. Comments end at the first "-->" or "--!>"
@@ -334,8 +336,10 @@ function cleanHtmlOnce(html: string): string {
 
     const tag = readTag(html, open);
     // Names like "scr<script" are real tags to a browser, but never real
-    // content, and React refuses to render them
-    if (!VALID_TAG_NAME_RE.test(tag.name)) {
+    // content, and React refuses to render them. A tag still open at the end
+    // of this HTML node would take attributes from the text after it (the
+    // next block), which is never checked as a tag, so it goes too.
+    if (!VALID_TAG_NAME_RE.test(tag.name) || !tag.complete) {
       i = tag.end;
       continue;
     }
