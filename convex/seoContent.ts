@@ -804,14 +804,16 @@ function extractRawReadmeIncludeBlock(
     if (extracted) {
       // Light cleanup on the marked block: authors chose this content on purpose,
       // so only strip comments, the Convex badge, unsafe HTML, and normalize whitespace.
+      // Trim before stripUnsafeHtml, not after: trimming its output could
+      // turn an indented code line back into raw HTML
       const cleaned = stripUnsafeHtml(
         stripConvexBadge(
           extracted
             .replace(/\r/g, "")
             .replace(/<!--[\s\S]*?-->/g, "")
             .replace(/\n{3,}/g, "\n\n")
-        )
-      ).trim();
+        ).trim()
+      );
       if (cleaned) {
         return {
           markdown: cleaned,
