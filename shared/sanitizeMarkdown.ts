@@ -401,7 +401,7 @@ interface MarkdownNode {
   position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MarkdownNode[];
   value?: string;
-  url?: string;
+  alt?: string | null;
 }
 
 interface Replacement {
@@ -414,30 +414,13 @@ interface Replacement {
 // An image's label is flattened into its alt text, so HTML in it (even
 // inside a nested link or image, or CDATA) never shows up as an html node,
 // yet renderers that allow HTML write it into alt="" unescaped, where a quote
-// ends the attribute. So every "<" in an image's source is escaped, except
-// the one opening its own angle-bracket destination: the "](<url>" at the
-// end whose url is the one the parser read (a "](<" inside the label can't
-// pass for it).
-const ANGLE_DESTINATION_RE =
-  /^\]\(\s*<([^<>\n]*)>(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)$/;
-
+// ends the attribute. The flattened alt keeps that HTML's text, so an image
+// whose alt has a "<" gets every "<" in its source escaped, with no
+// exceptions (any "keep this one" rule can be faked from inside the label).
+// Images without one are left as written.
 function escapeImageHtml(node: MarkdownNode) {
-  return (source: string) => {
-    if (node.type === "image") {
-      for (let at = source.lastIndexOf("]("); at > 0; at = source.lastIndexOf("](", at - 1)) {
-        const destination = ANGLE_DESTINATION_RE.exec(source.slice(at));
-        if (destination && destination[1] === node.url) {
-          const opener = source.indexOf("<", at);
-          return (
-            source.slice(0, opener).replace(/</g, "&lt;") +
-            "<" +
-            source.slice(opener + 1).replace(/</g, "&lt;")
-          );
-        }
-      }
-    }
-    return source.replace(/</g, "&lt;");
-  };
+  return (source: string) =>
+    node.alt?.includes("<") ? source.replace(/</g, "&lt;") : source;
 }
 
 // Inside a blockquote the source of a multi-line node still has the "> "
