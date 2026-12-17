@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Component listings show README images again (2026-12-17)
+  - READMEs without include markers were stored through `sanitizeReadme`, the AI prompt cleanup, which drops linked images anywhere and plain images in the first 30 lines, so demo GIFs and video thumbnails never reached the listing (state-machines, presence). Listings now use `cleanReadmeForListing`, which only removes HTML comments and badge-only lines.
+  - `stripUnsafeHtml` (the stored copy served raw by the REST API, llms.txt, SKILL.md and the markdown exports) is hardened: attributes are read with its tokenizer, `srcset` candidates are checked, tags and comments left open at the end of an HTML block are dropped, multi-line HTML is checked as micromark renders it (without blockquote markers, and with the line breaks micromark can drop), HTML inside an image label is escaped, and lone CR line endings are normalised.
+  - `MarkdownRenderer` resolves relative `<source srcset>` and `<video><source src>` against the repo and drops any `srcset` with a non-http(s) candidate.
+  - Existing listings pick this up on their next README refresh (admin "Update README", or the official auto-update).
+  - Files: `shared/readmeListing.ts`, `shared/srcset.ts`, `shared/sanitizeMarkdown.ts`, `convex/seoContent.ts`, `src/components/MarkdownRenderer.tsx`, `src/lib/markdownLinks.ts`, `src/lib/markdownSanitize.ts`, `tests/readme-listing.test.ts`, `tests/srcset.test.ts`
+
 - The `mcp` component's page shows again: the directory MCP server moved from `/components/mcp` to `/components/api/mcp` (2026-12-10)
   - `/components/mcp` is the page of the component with the slug `mcp`, but the server took that URL, so opening the page showed the server's Markdown description. A GET of `/components/mcp` now renders the component page.
   - MCP clients set up with the old URL keep working: the og-meta edge function forwards POST, OPTIONS and DELETE requests for `/components/mcp` to the server, enforcing the same 16 KiB request body limit at the edge before buffering.
