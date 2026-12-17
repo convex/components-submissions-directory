@@ -112,8 +112,72 @@ function isUnsafeUrlList(rawValue: string): boolean {
   return /&[a-z][a-z\d]*;?/i.test(decoded) || srcsetHasNonHttpScheme(decoded);
 }
 
+const SCRIPT_ATTR_NAME_RE = /^(?:on[a-z0-9_-]+|srcdoc|formaction)$/;
+const URL_ATTR_NAME_RE =
+  /^(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase|longdesc)$/;
+const URL_LIST_ATTR_NAME_RE = /^(?:srcset|imagesrcset)$/;
+
+function isUnsafeAttribute(name: string, value: string): boolean {
+  if (SCRIPT_ATTR_NAME_RE.test(name)) return true;
+  if (URL_ATTR_NAME_RE.test(name)) return isUnsafeUrl(value);
+  if (URL_LIST_ATTR_NAME_RE.test(name)) return isUnsafeUrlList(value);
+  return false;
+}
+
+// Reads attributes with the same rules as readTag, so a quote or "srcset="
+// inside another attribute's value can't make a check skip the real one.
+// Each unsafe attribute is replaced with a space.
+function removeUnsafeAttributes(tag: string): string {
+  const length = tag.length;
+  let i = 1;
+  while (i < length && !isHtmlSpace(tag[i]) && tag[i] !== "/" && tag[i] !== ">") i++;
+  let out = tag.slice(0, i);
+  while (i < length) {
+    const ch = tag[i];
+    if (ch === ">" || isHtmlSpace(ch) || ch === "/") {
+      out += ch;
+      i++;
+      continue;
+    }
+    const start = i;
+    i++;
+    while (
+      i < length &&
+      !isHtmlSpace(tag[i]) &&
+      tag[i] !== "/" &&
+      tag[i] !== ">" &&
+      tag[i] !== "="
+    ) {
+      i++;
+    }
+    const name = tag.slice(start, i).toLowerCase();
+    let value = "";
+    let j = i;
+    while (isHtmlSpace(tag[j])) j++;
+    if (tag[j] === "=") {
+      j++;
+      while (isHtmlSpace(tag[j])) j++;
+      const quote = tag[j];
+      if (quote === '"' || quote === "'") {
+        const close = tag.indexOf(quote, j + 1);
+        const end = close === -1 ? length : close;
+        value = tag.slice(j + 1, end);
+        j = close === -1 ? length : close + 1;
+      } else {
+        const valueStart = j;
+        while (j < length && !isHtmlSpace(tag[j]) && tag[j] !== ">") j++;
+        value = tag.slice(valueStart, j);
+      }
+      i = j;
+    }
+    out += isUnsafeAttribute(name, value) ? " " : tag.slice(start, i);
+  }
+  return out;
+}
+
 function cleanTag(tag: string): string {
-  return tag
+  // The regexes below then also look inside quoted values, deliberately
+  return removeUnsafeAttributes(tag)
     .replace(SCRIPT_ATTR_RE, "$1")
     .replace(URL_LIST_ATTR_RE, (attr: string, value: string) =>
       isUnsafeUrlList(value) ? "" : attr,
