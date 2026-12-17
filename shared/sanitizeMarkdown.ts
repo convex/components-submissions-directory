@@ -258,7 +258,7 @@ function readTag(html: string, start: number): Tag {
 
 // Where a "<!" declaration ends. Comments end at the first "-->" or "--!>"
 // ("<!-->" and "<!--->" are empty comments); doctypes and CDATA outside SVG
-// end at the next ">".
+// end at the next ">". Returns -1 when the input ends first.
 function declarationEnd(html: string, start: number): number {
   if (html.startsWith("<!--", start)) {
     const body = start + 4;
@@ -270,14 +270,14 @@ function declarationEnd(html: string, start: number): number {
       if (html[dashes + 2] === "!" && html[dashes + 3] === ">") return dashes + 4;
       dashes = html.indexOf("--", dashes + 1);
     }
-    return html.length;
+    return -1;
   }
   return bogusCommentEnd(html, start + 2);
 }
 
 function bogusCommentEnd(html: string, from: number): number {
   const close = html.indexOf(">", from);
-  return close === -1 ? html.length : close + 1;
+  return close === -1 ? -1 : close + 1;
 }
 
 const VALID_TAG_NAME_RE = /^[a-z][a-z0-9-]*$/;
@@ -318,9 +318,15 @@ function cleanHtmlOnce(html: string): string {
     let end: number | undefined;
     if (next === "!") end = declarationEnd(html, open);
     else if (next === "?") end = bogusCommentEnd(html, open + 2);
-    else if (next === "/" && afterSlash !== undefined && !isAsciiAlpha(afterSlash)) {
-      end = bogusCommentEnd(html, open + 2);
+    else if (next === "/" && !isAsciiAlpha(afterSlash)) {
+      // "</" at the very end becomes a bogus comment once the next block's
+      // text follows it in a browser
+      end = afterSlash === undefined ? -1 : bogusCommentEnd(html, open + 2);
     }
+    // One left open at the end of this HTML node would carry on into the
+    // next block in a browser and hide its markup from this scan, so the
+    // rest of the node goes
+    if (end === -1) break;
     if (end !== undefined) {
       out += html.slice(open, end);
       i = end;
