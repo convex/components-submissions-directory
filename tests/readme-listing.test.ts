@@ -119,3 +119,28 @@ test("stays fast on long hostile lines", () => {
     assert.ok(performance.now() - start < 500, `${unit} took too long`);
   }
 });
+
+test("round 2: wrapper order, picture fallbacks, unread images, svg diagrams", () => {
+  const swapped = '<img src="https://img.shields.io/a"></div><div align="left"><img src="https://img.shields.io/b">';
+  assert.match(cleanReadmeForListing(swapped), /<div align="left">/);
+  const picture = '<picture>\n  <source srcset="./banner.webp">\n  <img src="https://img.shields.io/badge/a">\n</picture>';
+  assert.match(cleanReadmeForListing(picture), /img\.shields\.io/);
+  const srcsetOnly = '<img src="https://img.shields.io/npm/v/x"> <img srcset="./demo.png 1x, ./demo@2x.png 2x">';
+  assert.match(cleanReadmeForListing(srcsetOnly), /demo\.png/);
+  const noSpace = '<img src="https://img.shields.io/npm/v/x"><img alt="demo"src="./demo.gif">';
+  assert.match(cleanReadmeForListing(noSpace), /demo\.gif/);
+  assert.match(
+    cleanReadmeForListing("![Architecture](https://raw.githubusercontent.com/acme/badges/main/architecture.svg)"),
+    /architecture\.svg/,
+  );
+});
+
+test("round 2: fences follow CommonMark", () => {
+  const badge = "![b](https://img.shields.io/a)";
+  // "```text" inside a fence is code, not a closing fence
+  const out = cleanReadmeForListing(`\`\`\`md\n\`\`\`not a close\n${badge}\n\`\`\``);
+  assert.match(out, /img\.shields\.io/);
+  // An inline code span at column 0 doesn't open a fence
+  const inline = cleanReadmeForListing(`\`\`\`npm i foo\`\`\` installs it.\n\n${badge}`);
+  assert.doesNotMatch(inline, /img\.shields\.io/);
+});

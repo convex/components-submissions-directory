@@ -17,6 +17,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { normalizeMarkdown } from "./normalizeMarkdown";
+import { parseSrcset } from "./srcset";
 
 // Removed together with everything up to their closing tag
 const ELEMENTS_WITH_CONTENT = new Set([
@@ -88,6 +89,7 @@ function decodeUrlEntities(value: string): string {
       fromCodePointSafe(parseInt(dec, 10)),
     )
     .replace(/&colon;/gi, ":")
+    .replace(/&comma;/gi, ",")
     .replace(/&(?:tab|newline);/gi, "");
 }
 
@@ -99,13 +101,10 @@ function isUnsafeUrl(rawValue: string): boolean {
   return UNSAFE_URL_RE.test(compact);
 }
 
-// Unsafe when any candidate is. Splitting a data: URL at its comma still
-// leaves "data:..." as a candidate, so those are caught too.
+// Unsafe when any candidate is, with candidates split the way browsers do
 function isUnsafeUrlList(rawValue: string): boolean {
   const unquoted = rawValue.replace(/^["']|["']$/g, "");
-  return decodeUrlEntities(unquoted)
-    .split(",")
-    .some((candidate) => isUnsafeUrl(candidate.trim()));
+  return parseSrcset(decodeUrlEntities(unquoted)).some(({ url }) => isUnsafeUrl(url));
 }
 
 function cleanTag(tag: string): string {

@@ -23,7 +23,7 @@ const BADGE_FILE_RE = /\/badge(?:\.svg)?$/i;
 // "/badge/..." and "/badges/..." paths (Netlify, the Convex badge), unless
 // the file is a picture or video, which is content (a repo named "badges")
 const BADGE_DIR_RE = /\/badges?\//i;
-const MEDIA_FILE_RE = /\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov)$/i;
+const MEDIA_FILE_RE = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
 
 function isBadgeUrl(src: string): boolean {
   try {
@@ -47,19 +47,22 @@ const HTML_IMAGE_SRC_RE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>
 // anything besides images. Each must open and close on the line, so dropping
 // it never leaves half an element behind.
 const LINK_WRAPPER_RE = /\[\s*\]\([^)]*\)/g;
-const WRAPPER_TAGS = ["a", "p", "div", "span"];
 const WRAPPER_TAG_RE = /<\/?(?:a|p|div|span)\b[^>]*>|<br\s*\/?>/gi;
 
 // Badge rows are short. Longer lines are kept as they are, which also keeps
 // the regexes below from going quadratic on hostile input.
 const MAX_BADGE_LINE = 2000;
 
+// Every wrapper closes after it opens, and all are closed by the end
 function hasBalancedWrappers(line: string): boolean {
-  return WRAPPER_TAGS.every((tag) => {
-    const opening = line.match(new RegExp(`<${tag}\\b`, "gi"))?.length ?? 0;
-    const closing = line.match(new RegExp(`</${tag}\\s*>`, "gi"))?.length ?? 0;
-    return opening === closing;
-  });
+  const depth = new Map<string, number>();
+  for (const match of line.matchAll(/<(\/?)(a|p|div|span)\b[^>]*>/gi)) {
+    const tag = match[2].toLowerCase();
+    const next = (depth.get(tag) ?? 0) + (match[1] ? -1 : 1);
+    if (next < 0) return false;
+    depth.set(tag, next);
+  }
+  return [...depth.values()].every((count) => count === 0);
 }
 
 /** True when the line is only badges (with their links and wrappers). */
@@ -68,11 +71,11 @@ function isBadgeOnlyLine(line: string): boolean {
   // <picture>/<source>/<video> can carry a real image beside a badge fallback
   if (/<(?:picture|source|video)\b/i.test(line)) return false;
   if (!hasBalancedWrappers(line)) return false;
-  const sources: string[] = [];
-  for (const match of line.matchAll(MARKDOWN_IMAGE_RE)) sources.push(match[1]);
-  for (const match of line.matchAll(HTML_IMAGE_SRC_RE)) {
-    sources.push(match[1] ?? match[2] ?? match[3]);
-  }
+  const markdownSources = [...line.matchAll(MARKDOWN_IMAGE_RE)].map((m) => m[1]);
+  const htmlSources = [...line.matchAll(HTML_IMAGE_SRC_RE)].map((m) => m[1] ?? m[2] ?? m[3]);
+  // An <img> whose src wasn't read (srcset only, odd spacing) may be content
+  if ((line.match(/<img\b/gi)?.length ?? 0) !== htmlSources.length) return false;
+  const sources = [...markdownSources, ...htmlSources];
   if (sources.length === 0 || !sources.every(isBadgeUrl)) return false;
 
   const rest = line
@@ -83,26 +86,39 @@ function isBadgeOnlyLine(line: string): boolean {
   return rest.trim() === "";
 }
 
-const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+// CommonMark fences: an opening backtick fence's info string has no
+// backticks, and a closing fence is only fence characters
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 export function cleanReadmeForListing(readme: string): string {
   // Lines inside fenced code blocks are examples, so they are kept as written
   let fence: string | undefined;
+  // Inside a <picture>, the <img> is the fallback every <source> needs
+  let pictureDepth = 0;
   return readme
     .replace(/\r/g, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .split("\n")
     .filter((line) => {
-      const marker = FENCE_RE.exec(line)?.[1];
       if (fence) {
-        if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = undefined;
+        const close = FENCE_CLOSE_RE.exec(line)?.[1];
+        if (close && close[0] === fence[0] && close.length >= fence.length) fence = undefined;
         return true;
       }
-      if (marker) {
-        fence = marker;
+      const open = FENCE_OPEN_RE.exec(line)?.[1];
+      if (open) {
+        fence = open;
         return true;
       }
-      return !isBadgeOnlyLine(line);
+      const insidePicture = pictureDepth > 0;
+      pictureDepth = Math.max(
+        0,
+        pictureDepth +
+          (line.match(/<picture\b/gi)?.length ?? 0) -
+          (line.match(/<\/picture\s*>/gi)?.length ?? 0),
+      );
+      return insidePicture || !isBadgeOnlyLine(line);
     })
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")

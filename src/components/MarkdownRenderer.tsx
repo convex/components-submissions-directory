@@ -65,13 +65,23 @@ function buildComponents(repositoryUrl?: string) {
       );
     },
     // <picture> light/dark banners: relative srcset resolves against the repo
-    source({ srcSet, src, type, media }: ComponentPropsWithoutRef<"source">) {
+    // and <video> sources resolve the same way
+    source({
+      srcSet,
+      src,
+      type,
+      media,
+      width,
+      height,
+    }: ComponentPropsWithoutRef<"source">) {
       return (
         <source
           srcSet={resolveRepositorySrcSet(srcSet, repositoryUrl)}
-          src={src}
+          src={resolveRepositoryImageSrc(src, repositoryUrl)}
           type={type}
           media={media}
+          width={width}
+          height={height}
         />
       );
     },
