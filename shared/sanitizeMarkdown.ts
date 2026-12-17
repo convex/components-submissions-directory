@@ -401,6 +401,7 @@ interface MarkdownNode {
   position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MarkdownNode[];
   value?: string;
+  url?: string;
 }
 
 interface Replacement {
@@ -414,11 +415,29 @@ interface Replacement {
 // inside a nested link or image, or CDATA) never shows up as an html node,
 // yet renderers that allow HTML write it into alt="" unescaped, where a quote
 // ends the attribute. So every "<" in an image's source is escaped, except
-// the one opening an angle-bracket destination ("](<url>").
-function escapeImageHtml(source: string): string {
-  return source.replace(/(\]\(\s*)?</g, (match, destination?: string) =>
-    destination ? match : "&lt;",
-  );
+// the one opening its own angle-bracket destination: the "](<url>" at the
+// end whose url is the one the parser read (a "](<" inside the label can't
+// pass for it).
+const ANGLE_DESTINATION_RE =
+  /^\]\(\s*<([^<>\n]*)>(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)$/;
+
+function escapeImageHtml(node: MarkdownNode) {
+  return (source: string) => {
+    if (node.type === "image") {
+      for (let at = source.lastIndexOf("]("); at > 0; at = source.lastIndexOf("](", at - 1)) {
+        const destination = ANGLE_DESTINATION_RE.exec(source.slice(at));
+        if (destination && destination[1] === node.url) {
+          const opener = source.indexOf("<", at);
+          return (
+            source.slice(0, opener).replace(/</g, "&lt;") +
+            "<" +
+            source.slice(opener + 1).replace(/</g, "&lt;")
+          );
+        }
+      }
+    }
+    return source.replace(/</g, "&lt;");
+  };
 }
 
 // Inside a blockquote the source of a multi-line node still has the "> "
@@ -452,7 +471,7 @@ function collectReplacements(
     if (child.type === "image" || child.type === "imageReference") {
       const start = child.position?.start.offset;
       const end = child.position?.end.offset;
-      if (start !== undefined && end !== undefined) out.push({ start, end, clean: escapeImageHtml });
+      if (start !== undefined && end !== undefined) out.push({ start, end, clean: escapeImageHtml(child) });
       continue;
     }
     if (child.type !== "html") {
