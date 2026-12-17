@@ -336,9 +336,11 @@ function cleanHtmlOnce(html: string, keepOddNames = false): string {
       continue;
     }
 
-    // Not a tag: a literal "<"
+    // Not a tag: a literal "<". One at the very end is escaped, since the
+    // next block's text follows it directly when micromark drops a line
+    // ending (tight lists), and could open a tag there.
     if (!isAsciiAlpha(next) && !(next === "/" && isAsciiAlpha(afterSlash))) {
-      out += "<";
+      out += next === undefined ? "&lt;" : "<";
       i = open + 1;
       continue;
     }
@@ -353,7 +355,7 @@ function cleanHtmlOnce(html: string, keepOddNames = false): string {
       continue;
     }
     if (!VALID_TAG_NAME_RE.test(tag.name)) {
-      out += html.slice(open, tag.end);
+      out += cleanTag(html.slice(open, tag.end));
       i = tag.end;
       continue;
     }
@@ -369,8 +371,9 @@ function cleanHtmlOnce(html: string, keepOddNames = false): string {
   return out;
 }
 
-// keepOddNames keeps tags with names like "imgsrc=x" (harmless: a browser
-// reads it all as the name) for checks that only ask whether HTML is safe
+// keepOddNames keeps tags with names like "imgsrc=x" (a browser treats them
+// as unknown elements), still without unsafe attributes, for checks that
+// only ask whether HTML is safe
 function cleanHtml(html: string, keepOddNames = false): string {
   let current = html;
   // Removing one construct can expose another (e.g. "<scr<script>ipt>"), so
@@ -407,6 +410,17 @@ interface Replacement {
   clean: (source: string) => string;
 }
 
+// An image's label is flattened into its alt text, so HTML in it (even
+// inside a nested link or image, or CDATA) never shows up as an html node,
+// yet renderers that allow HTML write it into alt="" unescaped, where a quote
+// ends the attribute. So every "<" in an image's source is escaped, except
+// the one opening an angle-bracket destination ("](<url>").
+function escapeImageHtml(source: string): string {
+  return source.replace(/(\]\(\s*)?</g, (match, destination?: string) =>
+    destination ? match : "&lt;",
+  );
+}
+
 // Inside a blockquote the source of a multi-line node still has the "> "
 // markers, which the parser hides from the HTML it outputs (node.value), so
 // tags and URLs split differently in the source. And micromark's HTML output
@@ -417,7 +431,12 @@ interface Replacement {
 function cleanMultilineHtml(value: string, quoted: boolean) {
   return (source: string) => {
     const joined = value.replace(/\n/g, "");
-    if (cleanHtml(joined, true) !== joined) return source.replace(/</g, "&lt;");
+    if (cleanHtml(joined, true) !== joined) {
+      // Strip what can be stripped and let the next pass check again; only
+      // when that changes nothing is the node shown as text
+      const cleaned = quoted ? source : cleanHtml(source);
+      return cleaned !== source ? cleaned : source.replace(/</g, "&lt;");
+    }
     if (quoted) return cleanHtml(value) === value ? source : source.replace(/</g, "&lt;");
     return cleanHtml(source);
   };
@@ -430,6 +449,12 @@ function collectReplacements(
 ) {
   const inQuote = quoted || node.type === "blockquote";
   for (const child of node.children ?? []) {
+    if (child.type === "image" || child.type === "imageReference") {
+      const start = child.position?.start.offset;
+      const end = child.position?.end.offset;
+      if (start !== undefined && end !== undefined) out.push({ start, end, clean: escapeImageHtml });
+      continue;
+    }
     if (child.type !== "html") {
       collectReplacements(child, out, inQuote);
       continue;
@@ -445,41 +470,8 @@ function collectReplacements(
   }
 }
 
-// An image's label is flattened into its alt text, so HTML in it never shows
-// up as an html node, yet renderers that allow HTML write it into alt=""
-// unescaped, where a quote ends the attribute. Parsing a copy where "![" is
-// "\u0001[" turns images into links of the same length, whose labels keep
-// their HTML nodes; the "<" opening each of those is escaped in the original.
-function collectImageLabelHtml(node: MarkdownNode, markdown: string, out: number[], inImage = false) {
-  if (node.type === "html" && inImage) {
-    const start = node.position?.start.offset;
-    if (start !== undefined) out.push(start);
-    return;
-  }
-  const linkStart = node.position?.start.offset;
-  const isImage =
-    inImage ||
-    ((node.type === "link" || node.type === "linkReference") &&
-      linkStart !== undefined &&
-      markdown[linkStart - 1] === "!");
-  for (const child of node.children ?? []) collectImageLabelHtml(child, markdown, out, isImage);
-}
-
-function escapeImageLabelHtml(markdown: string, parse: ParseOptions): string {
-  if (!markdown.includes("![")) return markdown;
-  const asLinks = markdown.replace(/!\[/g, "\u0001[");
-  const starts: number[] = [];
-  collectImageLabelHtml(fromMarkdown(asLinks, parse) as MarkdownNode, markdown, starts);
-  let result = markdown;
-  for (const start of starts.sort((x, y) => y - x)) {
-    if (result[start] === "<") result = `${result.slice(0, start)}&lt;${result.slice(start + 1)}`;
-  }
-  return result;
-}
-
 function cleanHtmlNodes(markdown: string, parse: ParseOptions): string {
   const ranges: Replacement[] = [];
-  markdown = escapeImageLabelHtml(markdown, parse);
   collectReplacements(fromMarkdown(markdown, parse) as MarkdownNode, ranges);
 
   // Splice from the end so earlier offsets stay valid
