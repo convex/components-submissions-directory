@@ -88,5 +88,12 @@ export function resolveRepositorySrcSet(
     const src = resolveRepositoryImageSrc(url.replace(/[\x00-\x20]/g, ""), repositoryUrl);
     if (src) resolved.push(descriptor ? `${src} ${descriptor}` : src);
   }
-  return resolved.length > 0 ? resolved.join(", ") : undefined;
+  if (resolved.length === 0) return undefined;
+  // Resolving can change where candidates split (a URL that now ends in ","
+  // turns its descriptor into a new candidate), so check the output again
+  const output = resolved.join(", ");
+  if (srcsetHasNonHttpScheme(output) || parseSrcset(output).length !== resolved.length) {
+    return undefined;
+  }
+  return output;
 }

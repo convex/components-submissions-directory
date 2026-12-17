@@ -66,9 +66,11 @@ const SCRIPT_ATTR_RE =
   /([\s"'/])(?:on[a-z0-9_-]+|srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi;
 const URL_ATTR_RE =
   /([\s"'/])(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase|longdesc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
-// Comma-separated lists of URLs, each followed by an optional descriptor
+// Comma-separated lists of URLs, each followed by an optional descriptor.
+// The separator is a lookbehind so a value's closing quote can also separate
+// the next attribute (imagesrcset="a"srcset="...").
 const URL_LIST_ATTR_RE =
-  /([\s"'/])(?:srcset|imagesrcset)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
+  /(?<=[\s"'/])(?:srcset|imagesrcset)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
 const UNSAFE_URL_RE = /^(?:javascript|vbscript|data):/i;
 
 // Out-of-range references decode to U+FFFD, as browsers do, rather than
@@ -101,17 +103,20 @@ function isUnsafeUrl(rawValue: string): boolean {
   return UNSAFE_URL_RE.test(compact);
 }
 
-// Unsafe when anything that could be a candidate has a non-http(s) scheme
+// Unsafe when anything that could be a candidate has a non-http(s) scheme.
+// A named entity left after decoding (&period;, &plus;, ...) could be part of
+// a scheme, so those count as unsafe too.
 function isUnsafeUrlList(rawValue: string): boolean {
   const unquoted = rawValue.replace(/^["']|["']$/g, "");
-  return srcsetHasNonHttpScheme(decodeUrlEntities(unquoted));
+  const decoded = decodeUrlEntities(unquoted);
+  return /&[a-z][a-z\d]*;?/i.test(decoded) || srcsetHasNonHttpScheme(decoded);
 }
 
 function cleanTag(tag: string): string {
   return tag
     .replace(SCRIPT_ATTR_RE, "$1")
-    .replace(URL_LIST_ATTR_RE, (attr: string, separator: string, value: string) =>
-      isUnsafeUrlList(value) ? separator : attr,
+    .replace(URL_LIST_ATTR_RE, (attr: string, value: string) =>
+      isUnsafeUrlList(value) ? "" : attr,
     )
     .replace(URL_ATTR_RE, (attr: string, separator: string, value: string) =>
       isUnsafeUrl(value) ? separator : attr,
