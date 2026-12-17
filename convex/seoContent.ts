@@ -18,6 +18,7 @@ import {
 import { buildSkillMdFromContent } from "../shared/buildSkillMd";
 import { normalizeMarkdown } from "../shared/normalizeMarkdown";
 import { stripUnsafeHtml } from "../shared/sanitizeMarkdown";
+import { cleanReadmeForListing } from "../shared/readmeListing";
 import {
   parseRepoUrl,
   repoHostLabel,
@@ -145,7 +146,8 @@ function encodeGitHubPath(path: string): string {
     .join("/");
 }
 
-// Clean README content (strip badges, HTML comments, images) without truncating
+// Clean README content for the AI prompt (strip badges, HTML comments, images)
+// without truncating. Listings use cleanReadmeForListing, which keeps images.
 function sanitizeReadme(readme: string): string {
   return readme
     .replace(/\r/g, "")
@@ -818,9 +820,10 @@ function extractRawReadmeIncludeBlock(
     }
   }
 
-  // No markers: fall back to the fully sanitized README (same output as before)
+  // No markers: show the whole README. sanitizeReadme is for the AI prompt and
+  // drops images, so the listing gets a cleanup that only removes badge rows.
   return {
-    markdown: stripUnsafeHtml(stripConvexBadge(sanitizeReadme(rawReadmeContent))),
+    markdown: stripUnsafeHtml(stripConvexBadge(cleanReadmeForListing(rawReadmeContent))),
     source: "full" as const,
   };
 }
