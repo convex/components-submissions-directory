@@ -390,39 +390,88 @@ interface MarkdownNode {
   type: string;
   position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MarkdownNode[];
+  value?: string;
+  alt?: string | null;
+  url?: string;
+  title?: string | null;
+  label?: string | null;
 }
 
-interface HtmlRange {
+interface Replacement {
   start: number;
   end: number;
-  // Inside a blockquote, so continuation lines carry "> " markers that the
-  // markdown parser hides from the HTML but that are still in the source
-  quoted: boolean;
+  // What the range becomes, given its current source text
+  clean: (source: string) => string;
 }
 
-function collectHtmlRanges(node: MarkdownNode, ranges: HtmlRange[], quoted = false) {
+// Inside a blockquote the source of a multi-line node still has the "> "
+// markers, which the parser hides from the HTML it outputs (node.value), so
+// tags and URLs split differently in the source. The value is what gets
+// rendered, so it's what's checked: kept as written when clean, otherwise
+// shown as text.
+function cleanQuotedHtml(value: string) {
+  return (source: string) =>
+    cleanHtml(value) === value ? source : source.replace(/</g, "&lt;");
+}
+
+function escapeLabel(text: string): string {
+  return text.replace(/[\\[\]]/g, "\\$&").replace(/</g, "&lt;");
+}
+
+// An image's label is flattened into its alt text, so HTML in it never shows
+// up as an html node, yet renderers that allow HTML write it into alt=""
+// unescaped, where a quote ends the attribute. Such an image is rebuilt from
+// its parsed parts with the HTML shown as text.
+function rebuildImage(node: MarkdownNode) {
+  return () => {
+    const alt = escapeLabel(node.alt ?? "");
+    if (node.type === "imageReference") {
+      return `![${alt}][${escapeLabel(node.label ?? "")}]`;
+    }
+    const url = `<${(node.url ?? "").replace(/[<>\n]/g, encodeURIComponent)}>`;
+    const title = node.title ? ` "${node.title.replace(/["\\]/g, "\\$&")}"` : "";
+    return `![${alt}](${url}${title})`;
+  };
+}
+
+function collectReplacements(
+  node: MarkdownNode,
+  out: Replacement[],
+  quoted = false,
+) {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
   if (node.type === "html") {
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (start !== undefined && end !== undefined) ranges.push({ start, end, quoted });
+    if (start === undefined || end === undefined) return;
+    const value = node.value ?? "";
+    const clean =
+      quoted && /[\r\n]/.test(value) ? cleanQuotedHtml(value) : cleanHtml;
+    out.push({ start, end, clean });
+    return;
+  }
+  if (
+    (node.type === "image" || node.type === "imageReference") &&
+    node.alt?.includes("<") &&
+    start !== undefined &&
+    end !== undefined
+  ) {
+    out.push({ start, end, clean: rebuildImage(node) });
     return;
   }
   const inQuote = quoted || node.type === "blockquote";
-  for (const child of node.children ?? []) collectHtmlRanges(child, ranges, inQuote);
+  for (const child of node.children ?? []) collectReplacements(child, out, inQuote);
 }
 
 function cleanHtmlNodes(markdown: string, parse: ParseOptions): string {
-  const ranges: HtmlRange[] = [];
-  collectHtmlRanges(fromMarkdown(markdown, parse) as MarkdownNode, ranges);
+  const ranges: Replacement[] = [];
+  collectReplacements(fromMarkdown(markdown, parse) as MarkdownNode, ranges);
 
   // Splice from the end so earlier offsets stay valid
   ranges.sort((a, b) => b.start - a.start);
   let result = markdown;
-  for (const { start, end, quoted } of ranges) {
+  for (const { start, end, clean } of ranges) {
     const html = result.slice(start, end);
-    // The "> " markers inside a quoted multi-line node would split tags and
-    // URLs differently from what a browser gets, so it's shown as text
-    const cleaned = quoted && html.includes("\n") ? html.replace(/</g, "&lt;") : cleanHtml(html);
+    const cleaned = clean(html);
     if (cleaned !== html) {
       result = result.slice(0, start) + cleaned + result.slice(end);
     }
@@ -432,7 +481,9 @@ function cleanHtmlNodes(markdown: string, parse: ParseOptions): string {
 
 /** Remove script-capable HTML from the raw HTML parts of a markdown string. */
 export function stripUnsafeHtml(markdown: string): string {
-  let current = markdown;
+  // Markdown and browsers treat a lone "\r" as a line ending too, and the
+  // checks below look for "\n", so line endings are made consistent first
+  let current = markdown && markdown.replace(/\r\n?/g, "\n");
   // Removing a tag can turn the text around it into a new HTML node
   // (e.g. "<a href=x<script></script>>"), so parse again until stable
   for (let pass = 0; pass < 6; pass++) {
@@ -449,7 +500,8 @@ export function stripUnsafeHtml(markdown: string): string {
       const normalized = normalizeMarkdown(current);
       if (
         normalized === current ||
-        cleanHtmlNodes(normalized, GFM_PARSE) === normalized
+        (cleanHtmlNodes(normalized, GFM_PARSE) === normalized &&
+          cleanHtmlNodes(normalized, COMMONMARK_PARSE) === normalized)
       ) {
         return current;
       }
