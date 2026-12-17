@@ -59,18 +59,21 @@ const BLOCKED_TAGS = new Set([
   "foreignobject",
 ]);
 
+// Unquoted values stop at a quote, so a match inside a quoted value never
+// eats that value's closing quote (removeUnsafeAttributes reads real
+// unquoted values exactly).
 // Event handlers, srcdoc and formaction. Browsers also accept "/" or a closing
 // quote between attributes, so those count as separators too. Applied to one
 // tag at a time, and deliberately also matches inside quoted values.
 const SCRIPT_ATTR_RE =
-  /([\s"'/])(?:on[a-z0-9_-]+|srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi;
+  /([\s"'/])(?:on[a-z0-9_-]+|srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']*)/gi;
 const URL_ATTR_RE =
-  /([\s"'/])(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase|longdesc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
+  /([\s"'/])(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase|longdesc)\s*=\s*("[^"]*"|'[^']*'|[^\s>"']*)/gi;
 // Comma-separated lists of URLs, each followed by an optional descriptor.
 // The separator is a lookbehind so a value's closing quote can also separate
 // the next attribute (imagesrcset="a"srcset="...").
 const URL_LIST_ATTR_RE =
-  /(?<=[\s"'/])(?:srcset|imagesrcset)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
+  /(?<=[\s"'/])(?:srcset|imagesrcset)\s*=\s*("[^"]*"|'[^']*'|[^\s>"']*)/gi;
 const UNSAFE_URL_RE = /^(?:javascript|vbscript|data):/i;
 
 // Out-of-range references decode to U+FFFD, as browsers do, rather than
@@ -389,26 +392,37 @@ interface MarkdownNode {
   children?: MarkdownNode[];
 }
 
-function collectHtmlRanges(node: MarkdownNode, ranges: Array<[number, number]>) {
+interface HtmlRange {
+  start: number;
+  end: number;
+  // Inside a blockquote, so continuation lines carry "> " markers that the
+  // markdown parser hides from the HTML but that are still in the source
+  quoted: boolean;
+}
+
+function collectHtmlRanges(node: MarkdownNode, ranges: HtmlRange[], quoted = false) {
   if (node.type === "html") {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
-    if (start !== undefined && end !== undefined) ranges.push([start, end]);
+    if (start !== undefined && end !== undefined) ranges.push({ start, end, quoted });
     return;
   }
-  for (const child of node.children ?? []) collectHtmlRanges(child, ranges);
+  const inQuote = quoted || node.type === "blockquote";
+  for (const child of node.children ?? []) collectHtmlRanges(child, ranges, inQuote);
 }
 
 function cleanHtmlNodes(markdown: string, parse: ParseOptions): string {
-  const ranges: Array<[number, number]> = [];
+  const ranges: HtmlRange[] = [];
   collectHtmlRanges(fromMarkdown(markdown, parse) as MarkdownNode, ranges);
 
   // Splice from the end so earlier offsets stay valid
-  ranges.sort((a, b) => b[0] - a[0]);
+  ranges.sort((a, b) => b.start - a.start);
   let result = markdown;
-  for (const [start, end] of ranges) {
+  for (const { start, end, quoted } of ranges) {
     const html = result.slice(start, end);
-    const cleaned = cleanHtml(html);
+    // The "> " markers inside a quoted multi-line node would split tags and
+    // URLs differently from what a browser gets, so it's shown as text
+    const cleaned = quoted && html.includes("\n") ? html.replace(/</g, "&lt;") : cleanHtml(html);
     if (cleaned !== html) {
       result = result.slice(0, start) + cleaned + result.slice(end);
     }
