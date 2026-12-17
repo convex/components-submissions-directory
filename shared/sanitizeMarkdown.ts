@@ -64,17 +64,28 @@ const BLOCKED_TAGS = new Set([
 const SCRIPT_ATTR_RE =
   /([\s"'/])(?:on[a-z0-9_-]+|srcdoc|formaction)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi;
 const URL_ATTR_RE =
-  /([\s"'/])(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
+  /([\s"'/])(?:href|src|action|poster|data|background|xlink:href|lowsrc|dynsrc|codebase|longdesc)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
+// Comma-separated lists of URLs, each followed by an optional descriptor
+const URL_LIST_ATTR_RE =
+  /([\s"'/])(?:srcset|imagesrcset)\s*=\s*("[^"]*"|'[^']*'|[^\s>]*)/gi;
 const UNSAFE_URL_RE = /^(?:javascript|vbscript|data):/i;
+
+// Out-of-range references decode to U+FFFD, as browsers do, rather than
+// throwing and failing the whole README update
+function fromCodePointSafe(code: number): string {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : "\uFFFD";
+}
 
 // Enough entity decoding to see through "&#106;avascript:" style tricks
 function decodeUrlEntities(value: string): string {
   return value
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) =>
-      String.fromCodePoint(parseInt(hex, 16)),
+      fromCodePointSafe(parseInt(hex, 16)),
     )
     .replace(/&#(\d+);?/g, (_, dec: string) =>
-      String.fromCodePoint(parseInt(dec, 10)),
+      fromCodePointSafe(parseInt(dec, 10)),
     )
     .replace(/&colon;/gi, ":")
     .replace(/&(?:tab|newline);/gi, "");
@@ -88,9 +99,21 @@ function isUnsafeUrl(rawValue: string): boolean {
   return UNSAFE_URL_RE.test(compact);
 }
 
+// Unsafe when any candidate is. Splitting a data: URL at its comma still
+// leaves "data:..." as a candidate, so those are caught too.
+function isUnsafeUrlList(rawValue: string): boolean {
+  const unquoted = rawValue.replace(/^["']|["']$/g, "");
+  return decodeUrlEntities(unquoted)
+    .split(",")
+    .some((candidate) => isUnsafeUrl(candidate.trim()));
+}
+
 function cleanTag(tag: string): string {
   return tag
     .replace(SCRIPT_ATTR_RE, "$1")
+    .replace(URL_LIST_ATTR_RE, (attr: string, separator: string, value: string) =>
+      isUnsafeUrlList(value) ? separator : attr,
+    )
     .replace(URL_ATTR_RE, (attr: string, separator: string, value: string) =>
       isUnsafeUrl(value) ? separator : attr,
     );

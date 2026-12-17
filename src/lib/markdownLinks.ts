@@ -70,3 +70,30 @@ export function resolveRepositoryImageSrc(
     return src;
   }
 }
+
+/**
+ * Resolve a <source srcset> the way <img src> is resolved. rehype-sanitize
+ * checks one protocol per attribute, so a later "javascript:" or "data:"
+ * candidate would pass it: any candidate that isn't http(s) or repo-relative
+ * drops the whole srcset (a data: URL's own comma would otherwise split it
+ * into pieces that look relative).
+ */
+export function resolveRepositorySrcSet(
+  srcSet?: string,
+  repositoryUrl?: string,
+): string | undefined {
+  if (!srcSet) return undefined;
+  const candidates = srcSet
+    .split(",")
+    .map((candidate) => candidate.trim())
+    .filter(Boolean);
+  const resolved: string[] = [];
+  for (const candidate of candidates) {
+    const [url, ...descriptors] = candidate.split(/\s+/);
+    const hasScheme = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(url);
+    if (hasScheme && !/^https?:\/\//i.test(url)) return undefined;
+    const src = resolveRepositoryImageSrc(url, repositoryUrl);
+    if (src) resolved.push([src, ...descriptors].join(" "));
+  }
+  return resolved.length > 0 ? resolved.join(", ") : undefined;
+}

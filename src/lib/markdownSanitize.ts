@@ -60,11 +60,13 @@ export const markdownSanitizeSchema: SanitizeSchema = {
     svg: [["className", "octicon"], "viewBox", "width", "height", "ariaHidden"],
     path: ["d"],
     video: ["src", "poster", "controls", "loop", "muted", "playsInline"],
-    source: [...(defaultAttributes.source ?? []), "src", "type"],
+    source: [...(defaultAttributes.source ?? []), "src", "type", "media"],
   },
   protocols: {
     ...defaultSchema.protocols,
     poster: ["http", "https"],
+    // Only the first candidate is checked here; MarkdownRenderer filters the rest
+    srcSet: ["http", "https"],
   },
 };
 

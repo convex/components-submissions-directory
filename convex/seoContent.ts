@@ -242,7 +242,8 @@ function parseReadmeTarget(
 function buildReadmeResult(path: string, rawText: string): GitHubReadmeResult | null {
   const full = sanitizeReadme(rawText);
   const forPrompt = sanitizeReadmeForPrompt(rawText);
-  if (!full) return null;
+  // A README of only images is empty for the prompt but still worth listing
+  if (!full && !cleanReadmeForListing(rawText)) return null;
   return {
     content: `From the ${path}\n\n${forPrompt}`,
     rawContent: forPrompt,

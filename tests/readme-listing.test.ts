@@ -85,3 +85,37 @@ test("keeps a badge that shares its line with text, and removes HTML comments", 
   assert.match(out, /Built with !\[Convex\]/);
   assert.doesNotMatch(out, /hidden/);
 });
+
+test("keeps badge examples inside fenced code blocks", () => {
+  const badge =
+    "[![Convex Component](https://www.convex.dev/components/badge/presence)](https://www.convex.dev/components/presence)";
+  const out = cleanReadmeForListing(`Add the badge:\n\n\`\`\`md\n${badge}\n\`\`\`\n\n${badge}`);
+  assert.equal(out, `Add the badge:\n\n\`\`\`md\n${badge}\n\`\`\``);
+});
+
+test("keeps media whose path only looks like a badge", () => {
+  const out = cleanReadmeForListing(
+    "![Demo](https://raw.githubusercontent.com/org/badges/main/demo.gif)\n\n![UI](https://example.com/docs/badge.png)\n\n![deploy](https://api.netlify.com/api/v1/badges/abc/deploy-status)",
+  );
+  assert.match(out, /badges\/main\/demo\.gif/);
+  assert.match(out, /docs\/badge\.png/);
+  assert.doesNotMatch(out, /deploy-status/);
+});
+
+test("never drops a line that would leave half an element behind", () => {
+  const unclosed = '<div align="center">\n  <h1>Title</h1>\n  <img src="https://img.shields.io/npm/v/x"></div>\n\nAfter';
+  assert.match(cleanReadmeForListing(unclosed), /<\/div>/);
+  const link = '<a href="https://example.com"><img src="https://img.shields.io/npm/v/x">\n  Docs\n</a>';
+  assert.match(cleanReadmeForListing(link), /<a href="https:\/\/example\.com">/);
+  const picture =
+    '<picture><source srcset="https://example.com/demo.gif"><img src="https://img.shields.io/badge/a"></picture>';
+  assert.match(cleanReadmeForListing(picture), /demo\.gif/);
+});
+
+test("stays fast on long hostile lines", () => {
+  for (const unit of ["![", "<img ", "<a ", "[]("]) {
+    const start = performance.now();
+    cleanReadmeForListing(`![x](https://img.shields.io/a) ${unit.repeat(100_000)}`);
+    assert.ok(performance.now() - start < 500, `${unit} took too long`);
+  }
+});
