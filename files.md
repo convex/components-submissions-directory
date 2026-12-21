@@ -661,6 +661,14 @@ Single definition of an "official" Convex component: repo in the `github.com/con
 
 Composable markdown cleanup pipeline for LLM- and user-authored content before remark-gfm parses it. Exports `MarkdownNormalizer`, individual normalizers (`normalizeLineEndings`, `normalizeUnicodeBullets`), and `normalizeMarkdown()` which runs `DEFAULT_MARKDOWN_NORMALIZERS` in order. Used by `src/components/Markdown.tsx`, content generation (`convex/seoContent.ts`), package saves (`convex/packages.ts`), markdown/llms HTTP output (`convex/http.ts`, `convex/router.ts`), and `shared/buildSkillMd.ts`. Add new normalizers to the default array when more predictable-parse fixes are needed.
 
+### `shared/readmeListing.ts`
+
+README cleanup for component listings without include markers (`cleanReadmeForListing`): strips HTML comments and badge-only lines while keeping demo GIFs, screenshots, diagrams, and linked video thumbnails.
+
+### `shared/srcset.ts`
+
+HTML-spec `srcset` parser (`parseSrcset`) shared by the write-time sanitizer and `MarkdownRenderer` `<source>` handler so both inspect candidate URLs consistently.
+
 ### `shared/sanitizeMarkdown.ts`
 
 Write-time cleanup for submitter-controlled markdown. `stripUnsafeHtml()` parses the markdown with `mdast-util-from-markdown` (once with GFM, as the page's `remark-gfm` does, and once as plain CommonMark, plus the `normalizeMarkdown` view the page renders), and only in its raw HTML nodes removes script-capable HTML: `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<svg>`, `<math>`, `<meta>`, `<link>`, `<base>` and similar (with their contents where they have any), `on*` handlers, `srcdoc`, `formaction`, and `javascript:` / `vbscript:` / `data:` URLs. Tags and comments are found with a small linear tokenizer that follows the HTML spec for where a tag or comment ends. The normalized text is only stored when normalizing exposes HTML that needs cleaning. Code blocks and inline code are left alone, and ordinary README HTML (images, `<picture>`, `<details>`, `align`) is unchanged. Used when saving `longDescription`, `generatedUseCases`, `generatedHowItWorks` and `readmeIncludedMarkdown` (`convex/packages.ts`, `convex/seoContent.ts`, `convex/seoContentDb.ts`). Defense in depth for the REST API, llms.txt, SKILL.md and markdown exports; the detail page sanitizes again on render (`src/lib/markdownSanitize.ts`).
@@ -1006,6 +1014,14 @@ Production build output directory.
 NPM package dependencies. Not tracked in git.
 
 ## Development Files
+
+### `tests/readme-listing.test.ts`
+
+Node test for `cleanReadmeForListing` in `shared/readmeListing.ts`: verifies linked images, plain images, video thumbnails, and fenced code examples survive while badge rows and HTML comments are removed.
+
+### `tests/srcset.test.ts`
+
+Node test for `parseSrcset` in `shared/srcset.ts`: verifies browser-aligned candidate splitting, descriptor handling, non-http scheme detection, and performance on long comma runs.
 
 ### `tests/repo-url.test.ts`
 
