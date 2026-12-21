@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Agents` view option in the `Grid | List` pill on the directory and category pages (2026-12-20 07:45 UTC)
+  - Clicking `Agents` swaps `<main>` inline to a reusable dark-surface `AgentEndpointsPanel` showing all live machine-readable endpoints (`/components/llms.txt`, `/components/llms-full.txt`, `/components/components.json`, `/components/components.md`, `/components/get-convex-llms.txt`, `/components/get-convex.md`, and `/components/api/mcp` when enabled) with one-click Copy URL buttons and the `Accept: text/markdown` hint.
+  - On category pages (`/components/categories/:slug`), the panel highlights that category's own `/components/<slug>-llms.txt` and `/components/<slug>.md` feeds above the full directory endpoints.
+  - Preserves SEO, GEO, and AEO: no new URL route or canonical change, `"agents"` stays transient (never persisted to `localStorage`), typing in search returns to the stored `grid` or `list` catalog layout, the footer `For Agents` nav stays intact, and `index.html` static shell mirrors the 3-way toggle to avoid CLS.
+  - Files: `src/components/AgentEndpointsPanel.tsx` (new), `src/components/ViewModeToggle.tsx`, `src/lib/viewMode.ts`, `src/pages/Directory.tsx`, `src/pages/CategoryPage.tsx`, `index.html`, `prds/agent-view-toggle.md` (new).
+
 - Grid | List switch next to the results, and an All list (`/components?show=all`) under a renamed "Featured" (2026-12-09 00:32 UTC)
   - The labeled switch replaces the header's grid/list button on the directory and category pages.
   - All lists every component in one flat list, 24 at a time. Its count leaves out curated categories, and switching between Featured and All keeps the sort.

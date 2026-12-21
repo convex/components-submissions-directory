@@ -1,12 +1,13 @@
-// Renders the grid/list switch for the directory and category pages. Both
-// options stay visible so visitors can tell it's a layout control and see
-// which layout is on.
-import { ListBullets, SquaresFour } from "@phosphor-icons/react";
+// Renders the grid/list/agents switch for the directory and category pages.
+// All options stay visible so visitors can tell it's a view control and see
+// which view is active.
+import { ListBullets, Robot, SquaresFour } from "@phosphor-icons/react";
 import type { DirectoryViewMode } from "../lib/viewMode";
 
 const OPTIONS = [
   { mode: "grid", label: "Grid", Icon: SquaresFour },
   { mode: "list", label: "List", Icon: ListBullets },
+  { mode: "agents", label: "Agents", Icon: Robot },
 ] as const;
 
 interface ViewModeToggleProps {

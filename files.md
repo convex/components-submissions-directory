@@ -754,7 +754,7 @@ Shared hover and focus tooltip used by `Header.tsx`, `HeaderSearch.tsx`, `Admin.
 
 ### `src/lib/viewMode.ts`
 
-Shared `DirectoryViewMode` (`"grid" | "list"`) type and `localStorage` helpers (`getStoredViewMode`, `storeViewMode`) used by `Directory.tsx` and `CategoryPage.tsx` so card/list view stays in sync across both pages.
+Shared `DirectoryViewMode` (`"grid" | "list" | "agents"`) and `PersistedDirectoryViewMode` (`"grid" | "list"`) types plus `localStorage` helpers (`getStoredViewMode`, `storeViewMode`) used by `Directory.tsx` and `CategoryPage.tsx`. Only `"grid"` and `"list"` are persisted; `"agents"` stays transient so reloads and crawlers always open on the component catalog.
 
 ### `src/components/admin/UserAvatar.tsx`
 
@@ -786,7 +786,11 @@ Category filter sidebar for the directory page. Uses category totals from `listC
 
 ### `src/components/ViewModeToggle.tsx`
 
-Grid | List switch used by the Directory and CategoryPage. The static shell in `index.html` has a copy of it.
+Grid | List | Agents switch used by `Directory` and `CategoryPage`. The static shell in `index.html` mirrors all three options so hydration has no layout shift.
+
+### `src/components/AgentEndpointsPanel.tsx`
+
+Inline dark-surface "For Agents" panel rendered in `<main>` when `Agents` mode is selected on `Directory` or `CategoryPage`. Reuses `getVisibleAgentEndpoints` and `api.packages.getMcpAccess` (matching `Footer.tsx`), adds copy-to-clipboard buttons for every endpoint, and surfaces category-scoped `-llms.txt` and `.md` endpoints at the top on category pages.
 
 ### `src/components/SearchBar.tsx`
 

@@ -11,6 +11,7 @@ import {
   type DirectoryViewMode,
 } from "../lib/viewMode";
 import { ViewModeToggle } from "../components/ViewModeToggle";
+import { AgentEndpointsPanel } from "../components/AgentEndpointsPanel";
 import { setPageTitle, setPageDescription } from "../lib/seo";
 import {
   CATALOG_REFRESH_AFTER_MS,
@@ -288,12 +289,22 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
     : null;
 
   // Persist card/list choice so it stays in sync with the main directory
+  // (agents view stays transient)
   const handleViewModeChange = (mode: DirectoryViewMode) => {
     setViewMode(mode);
     storeViewMode(mode);
   };
 
+  // Return to the stored catalog layout if a user starts searching while in Agents view
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    if (value.trim() && viewMode === "agents") {
+      setViewMode(getStoredViewMode());
+    }
+  };
+
   const isListView = viewMode === "list";
+  const isAgentsView = viewMode === "agents";
 
   const clearSearch = () => {
     setSearchTerm("");
@@ -390,7 +401,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               {/* Search (scoped to this category) */}
               <SearchBar
                 value={searchTerm}
-                onChange={setSearchTerm}
+                onChange={handleSearchChange}
                 placeholder={`Search in ${categoryData?.label || "category"}...`}
                 inputClassName="bg-white border border-border"
               />
@@ -482,7 +493,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
-                  onChange={setSearchTerm}
+                  onChange={handleSearchChange}
                   placeholder={`Search in ${categoryData?.label || "category"}...`}
                   inputClassName="bg-white border border-border"
                 />
@@ -571,6 +582,21 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
               ))}
             </div>
 
+            {isAgentsView ? (
+              <AgentEndpointsPanel
+                category={
+                  categoryData && agentFileUrls
+                    ? {
+                        slug: categoryData.slug,
+                        label: categoryData.label,
+                        llmsUrl: agentFileUrls.llmsUrl,
+                        markdownUrl: agentFileUrls.markdownUrl,
+                      }
+                    : null
+                }
+              />
+            ) : (
+              <>
             {/* Loading state: mirrors the active layout (cards or list rows) */}
             {!components &&
               (isListView ? (
@@ -780,6 +806,8 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                   .
                 </p>
               </section>
+            )}
+              </>
             )}
           </main>
         </div>

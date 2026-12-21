@@ -11,6 +11,7 @@ import {
   type DirectoryViewMode,
 } from "../lib/viewMode";
 import { ViewModeToggle } from "../components/ViewModeToggle";
+import { AgentEndpointsPanel } from "../components/AgentEndpointsPanel";
 import { FAQSection } from "../components/FAQSection";
 import { AuthoringBanner } from "../components/AuthoringBanner";
 import { setPageTitle, setPageDescription } from "../lib/seo";
@@ -339,10 +340,18 @@ export default function Directory() {
     }));
   };
 
-  // Persist grid/list choice so it sticks across visits
+  // Persist grid/list choice so it sticks across visits (agents stays transient)
   const handleViewModeChange = (mode: DirectoryViewMode) => {
     setViewMode(mode);
     storeViewMode(mode);
+  };
+
+  // Return to the stored catalog layout if a user starts searching while in Agents view
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    if (value.trim() && viewMode === "agents") {
+      setViewMode(getStoredViewMode());
+    }
   };
 
   const showFeatured =
@@ -350,6 +359,7 @@ export default function Directory() {
   const directoryCardHoverClass =
     "hover:bg-[rgb(246_238_219/var(--tw-bg-opacity,1))]";
   const isListView = viewMode === "list";
+  const isAgentsView = viewMode === "agents";
   const clearFilters = () => {
     setSearchTerm("");
   };
@@ -434,7 +444,7 @@ export default function Directory() {
               {/* Search */}
               <SearchBar
                 value={searchTerm}
-                onChange={setSearchTerm}
+                onChange={handleSearchChange}
                 placeholder="Search..."
                 inputClassName="bg-white border border-border"
               />
@@ -521,7 +531,7 @@ export default function Directory() {
               <div className="w-full sm:w-auto flex items-center gap-2">
                 <SearchBar
                   value={searchTerm}
-                  onChange={setSearchTerm}
+                  onChange={handleSearchChange}
                   placeholder="Search components..."
                   inputClassName="bg-white border border-border"
                 />
@@ -606,6 +616,10 @@ export default function Directory() {
               ))}
             </div>
 
+            {isAgentsView ? (
+              <AgentEndpointsPanel />
+            ) : (
+              <>
             {/* Featured section (3 columns) */}
             {showFeatured && (
               <section className="mb-10">
@@ -1028,6 +1042,8 @@ export default function Directory() {
                 )}
               </>
             ) : null}
+              </>
+            )}
 
             {/* Authoring Banner */}
             <AuthoringBanner className="mt-12 mb-10" />
