@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Most Recent category below Official Convex Components, listing every approved component newest first at `/components/categories/most-recent` (2026-12-29 07:50 UTC)
+
 ### Fixed
+
+- Approving an already approved component again no longer moves it to the top of Newest (2026-12-29 07:50 UTC)
 
 - Component listings show README images again (2026-12-17)
   - READMEs without include markers were stored through `sanitizeReadme`, the AI prompt cleanup, which drops linked images anywhere and plain images in the first 30 lines, so demo GIFs and video thumbnails never reached the listing (state-machines, presence). Listings now use `cleanReadmeForListing`, which only removes HTML comments and badge-only lines.

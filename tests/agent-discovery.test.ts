@@ -644,6 +644,18 @@ test("a category page lists its components and links its own files", async () =>
   );
 });
 
+test("the Most Recent page lists newest first and links no category files", async () => {
+  stubFetch((url) => {
+    assert.equal(url, `${CONVEX_SITE}/api/directory-page?sortBy=newest&category=most-recent`);
+    return Response.json(catalogJson("most-recent"));
+  });
+  const res = await handler(get("/components/categories/most-recent"), staticPage());
+  const html = await res.text();
+  assert.ok(html.includes("data-seo-prerender"));
+  assert.ok(!html.includes("most-recent.md"));
+  assert.ok(!html.includes("most-recent-llms.txt"));
+});
+
 test("when the catalog is unavailable the page is served as before, uncached", async () => {
   const failures: Upstream[] = [
     () => new Response("down", { status: 503 }),

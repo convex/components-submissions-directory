@@ -34,6 +34,7 @@ import {
 } from "@radix-ui/react-icons";
 import { Robot, FileText, ArrowSquareOut } from "@phosphor-icons/react";
 import { buildCategoryClientUrls } from "../../shared/categoryUrls";
+import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
 
 type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
@@ -55,6 +56,10 @@ const getGridColumnCount = (): number => {
 
 const ITEMS_PER_PAGE = 24;
 
+// Most Recent opens newest first; every other category by downloads
+const defaultSortFor = (slug: string): SortBy =>
+  slug === RECENT_CATEGORY_SLUG ? "newest" : "downloads";
+
 // Search, sort and page saved with the history entry, so Back to a category
 // shows the same cards before its scroll position is restored
 interface CategoryHistoryState {
@@ -69,7 +74,9 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
     readEntryState<CategoryHistoryState>(CATEGORY_HISTORY_KEY),
   );
   const [searchTerm, setSearchTerm] = useState(restored?.searchTerm ?? "");
-  const [sortBy, setSortBy] = useState<SortBy>(restored?.sortBy ?? "downloads");
+  const [sortBy, setSortBy] = useState<SortBy>(
+    restored?.sortBy ?? defaultSortFor(categorySlug),
+  );
   const [viewMode, setViewMode] =
     useState<DirectoryViewMode>(getStoredViewMode);
   const [sortOpen, setSortOpen] = useState(false);
@@ -128,7 +135,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
     lastEntryKey.current = entryKey;
     const saved = readEntryState<CategoryHistoryState>(CATEGORY_HISTORY_KEY);
     const nextSearchTerm = saved?.searchTerm ?? "";
-    const nextSortBy = saved?.sortBy ?? "downloads";
+    const nextSortBy = saved?.sortBy ?? defaultSortFor(categorySlug);
     restoredControls.current = {
       searchTerm: nextSearchTerm,
       sortBy: nextSortBy,
@@ -136,7 +143,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
     setSearchTerm(nextSearchTerm);
     setSortBy(nextSortBy);
     setCurrentPage(saved?.currentPage ?? 1);
-  }, [entryKey]);
+  }, [entryKey, categorySlug]);
 
   // One-shot fetches for public catalog data (no reactive subscription
   // overhead). A catalog loaded earlier in this session renders straight away.
@@ -280,7 +287,8 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
   const directoryCardHoverClass =
     "hover:bg-[rgb(246_238_219/var(--tw-bg-opacity,1))]";
 
-  const agentFileUrls = categoryData
+  // Most Recent has no agent files of its own: llms.txt lists every component
+  const agentFileUrls = categoryData && categorySlug !== RECENT_CATEGORY_SLUG
     ? buildCategoryClientUrls(
         categoryData.slug,
         window.location.origin,
@@ -577,7 +585,8 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                       : "bg-bg-secondary text-text-secondary"
                   }`}
                 >
-                  {cat.label} ({cat.count})
+                  {cat.label}
+                  {cat.category !== RECENT_CATEGORY_SLUG && ` (${cat.count})`}
                 </a>
               ))}
             </div>

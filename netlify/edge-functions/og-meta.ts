@@ -247,7 +247,13 @@ function componentAlternates(c: ComponentData): AlternateLink[] {
   return links;
 }
 
+// Built-in category of every component, newest first. Same slug as
+// shared/recentCategory.ts.
+const RECENT_CATEGORY_SLUG = "most-recent";
+
 function categoryAlternates(slug: string, label: string): AlternateLink[] {
+  // Most Recent has no files of its own: llms.txt lists every component
+  if (slug === RECENT_CATEGORY_SLUG) return [];
   const base = `${SITE_ORIGIN}/components/${encodeURIComponent(slug)}`;
   return [
     { type: "text/markdown", href: `${base}.md`, title: `${label} (Markdown)` },
@@ -476,9 +482,11 @@ async function fetchDirectoryList(
   siteUrl: string,
   category: string | undefined
 ): Promise<DirectoryList | null> {
-  // Most downloaded first, the directory's default order. The slug is
-  // already plain (directoryListTarget), so no encoding is needed.
-  let apiUrl = `${siteUrl}/api/directory-page?sortBy=downloads`;
+  // Same default order as the page: most downloaded first, or newest first on
+  // Most Recent. The slug is already plain (directoryListTarget), so no
+  // encoding is needed.
+  const sortBy = category === RECENT_CATEGORY_SLUG ? "newest" : "downloads";
+  let apiUrl = `${siteUrl}/api/directory-page?sortBy=${sortBy}`;
   if (category) apiUrl += `&category=${category}`;
   try {
     const res = await fetch(apiUrl, {

@@ -657,6 +657,10 @@ One-off internal migration `migrateConvexOrgRename({ dryRun })` for the GitHub o
 
 Single definition of an "official" Convex component: repo in the `github.com/convex` org (or its former name `get-convex`), or an `@convex-dev/` scoped npm name. Exports `OFFICIAL_CATEGORY_SLUG` (`"get-convex"`, kept because it is part of public URLs) and `isOfficialComponent()`. Used by the derived official category in `convex/packages.ts` (count, landing page, and listing membership) and by the official-only endpoints in `convex/http.ts` (`/components/get-convex-llms.txt`, `/components/get-convex.md`).
 
+### `shared/recentCategory.ts`
+
+Slug, label and description of the built-in Most Recent category (`/components/categories/most-recent`). It has no `categories` row: `convex/packages.ts` adds it to `listCategories` and resolves its members as every public component. `netlify/edge-functions/og-meta.ts` keeps its own copy of the slug.
+
 ### `shared/normalizeMarkdown.ts`
 
 Composable markdown cleanup pipeline for LLM- and user-authored content before remark-gfm parses it. Exports `MarkdownNormalizer`, individual normalizers (`normalizeLineEndings`, `normalizeUnicodeBullets`), and `normalizeMarkdown()` which runs `DEFAULT_MARKDOWN_NORMALIZERS` in order. Used by `src/components/Markdown.tsx`, content generation (`convex/seoContent.ts`), package saves (`convex/packages.ts`), markdown/llms HTTP output (`convex/http.ts`, `convex/router.ts`), and `shared/buildSkillMd.ts`. Add new normalizers to the default array when more predictable-parse fixes are needed.

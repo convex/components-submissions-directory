@@ -27,6 +27,7 @@ import { readEntryState, useEntryState, useLocation } from "../lib/router";
 import { CaretSortIcon, ChevronDownIcon } from "@radix-ui/react-icons";
 import { FEATURED_THUMBNAIL } from "../lib/images";
 import { githubOwnerAliases } from "../../shared/repoUrl";
+import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
 
 type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
@@ -611,7 +612,8 @@ export default function Directory() {
                   href={`/components/categories/${cat.category}`}
                   className="shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors bg-bg-secondary text-text-secondary hover:bg-bg-hover"
                 >
-                  {cat.label} ({cat.count})
+                  {cat.label}
+                  {cat.category !== RECENT_CATEGORY_SLUG && ` (${cat.count})`}
                 </a>
               ))}
             </div>

@@ -49,6 +49,7 @@ import {
   isOfficialComponent,
   OFFICIAL_CATEGORY_SLUG,
 } from "../shared/officialComponents";
+import { RECENT_CATEGORY, RECENT_CATEGORY_SLUG } from "../shared/recentCategory";
 import { parseRepoUrl, rewriteRenamedGithubOrgs } from "../shared/repoUrl";
 import { MCP_ENABLED_SETTING_KEY } from "../shared/mcpServer";
 import { convexNameError, nameContainsConvex } from "../shared/componentName";
@@ -231,6 +232,24 @@ export async function listApprovedOfficialPackages(
   );
 }
 
+// ============ HELPER: Every approved + visible component ============
+async function listAllPublicPackages(
+  ctx: QueryCtx | MutationCtx,
+): Promise<Array<Doc<"packages">>> {
+  const approved = await ctx.db
+    .query("packages")
+    .withIndex("by_reviewStatus_and_visibility_and_markedForDeletion", (q) =>
+      q.eq("reviewStatus", "approved"),
+    )
+    .take(1000);
+  return approved.filter(
+    (pkg) =>
+      (!pkg.visibility || pkg.visibility === "visible") &&
+      !pkg.markedForDeletion &&
+      !pkg.securityHidden,
+  );
+}
+
 // ============ HELPER: Approved + visible members of any category ============
 // Single membership rule for category pages, listings, and agent files:
 // derived official by rule, curated by join table, regular by package field.
@@ -240,6 +259,10 @@ async function listPublicPackagesForCategory(
   slug: string,
   categoryDoc: Doc<"categories"> | null,
 ): Promise<Array<Doc<"packages">>> {
+  // Most Recent spans every category; callers sort it by approval date
+  if (slug === RECENT_CATEGORY_SLUG) {
+    return await listAllPublicPackages(ctx);
+  }
   if (categoryDoc?.derivedFrom === "official") {
     return await listApprovedOfficialPackages(ctx);
   }
@@ -2494,7 +2517,12 @@ async function updateReviewStatusHelper(ctx: any, args: ReviewStatusArgs) {
     reviewStatus: args.reviewStatus,
     reviewedBy: args.reviewedBy,
     reviewedAt,
-    ...(args.reviewStatus === "approved" && { approvedAt: reviewedAt }),
+    // Approving an approved component again keeps its date, so it doesn't jump
+    // to the top of Newest and Most Recent
+    ...(args.reviewStatus === "approved" &&
+      (previousStatus !== "approved" || !existingPkg?.approvedAt) && {
+        approvedAt: reviewedAt,
+      }),
     ...(args.reviewNotes !== undefined && { reviewNotes: args.reviewNotes }),
   });
 
@@ -5827,19 +5855,7 @@ export const listApprovedComponents = query({
         categoryDoc,
       );
     } else {
-      packages = await ctx.db
-        .query("packages")
-        .withIndex(
-          "by_reviewStatus_and_visibility_and_markedForDeletion",
-          (q) => q.eq("reviewStatus", "approved"),
-        )
-        .take(1000);
-      packages = packages.filter(
-        (pkg) =>
-          (!pkg.visibility || pkg.visibility === "visible") &&
-          !pkg.markedForDeletion &&
-          !pkg.securityHidden,
-      );
+      packages = await listAllPublicPackages(ctx);
     }
 
     const sortBy = args.sortBy || "newest";
@@ -7634,7 +7650,7 @@ export const listCategories = query({
       .withIndex("by_enabled_and_sortOrder", (q) => q.eq("enabled", true))
       .take(1000);
 
-    return adminCategories.map((cat) => ({
+    const categories = adminCategories.map((cat) => ({
       category: cat.slug,
       label: cat.label,
       description: cat.description,
@@ -7644,6 +7660,24 @@ export const listCategories = query({
       curated: cat.kind === "curated",
       hideThumbnails: cat.hideThumbnails ?? false,
     }));
+
+    // Built-in Most Recent goes right after the official category, or first
+    // when that is off. Its totals add up the regular categories, like "All".
+    const regular = categories.filter((cat) => !cat.derived && !cat.curated);
+    const officialIndex = categories.findIndex(
+      (cat) => cat.category === OFFICIAL_CATEGORY_SLUG,
+    );
+    categories.splice(officialIndex + 1, 0, {
+      category: RECENT_CATEGORY.slug,
+      label: RECENT_CATEGORY.label,
+      description: RECENT_CATEGORY.description,
+      count: regular.reduce((sum, cat) => sum + cat.count, 0),
+      verifiedCount: regular.reduce((sum, cat) => sum + cat.verifiedCount, 0),
+      derived: true,
+      curated: false,
+      hideThumbnails: false,
+    });
+    return categories;
   },
 });
 
@@ -7663,6 +7697,18 @@ export const getCategoryBySlug = query({
     }),
   ),
   handler: async (ctx, args) => {
+    // Built-in category: no row to load
+    if (args.slug === RECENT_CATEGORY_SLUG) {
+      const recent = await listAllPublicPackages(ctx);
+      return {
+        ...RECENT_CATEGORY,
+        count: recent.length,
+        verifiedCount: recent.filter((pkg) => pkg.convexVerified).length,
+        hideThumbnails: false,
+        showAllThumbnails: false,
+      };
+    }
+
     const category = await ctx.db
       .query("categories")
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
@@ -8988,9 +9034,13 @@ export const upsertCategory = mutation({
     const normalizedSlug = args.slug.trim().toLowerCase();
     // /components/<slug>.md is the category's agent file; "components" would
     // shadow the directory-wide components.md
-    if (normalizedSlug === "components") {
+    // and "most-recent" is the built-in Most Recent category
+    if (
+      normalizedSlug === "components" ||
+      normalizedSlug === RECENT_CATEGORY_SLUG
+    ) {
       throw new ConvexError(
-        'Category slug "components" is reserved. Pick another slug.',
+        `Category slug "${normalizedSlug}" is reserved. Pick another slug.`,
       );
     }
     const conflict = await ctx.db

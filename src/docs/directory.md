@@ -54,6 +54,8 @@ The count next to each category shows how many approved components exist. A sepa
 
 Desktop sidebar categories and mobile category pills link directly to category landing pages at `/components/categories/:slug`. The "Featured" link points to `/components` (no trailing slash, because www.convex.dev redirects `/components/` to `/components`). "All" (`/components?show=all`) lists every component in one flat list.
 
+**Most Recent** is an automatic category at `/components/categories/most-recent`. It lists every approved component across all categories, newest approval first. Nobody assigns components to it, and it has no count in the sidebar.
+
 ## Category landing pages
 
 Each category has a dedicated page at `/components/categories/:slug` with:

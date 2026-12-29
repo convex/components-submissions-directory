@@ -1,6 +1,7 @@
 // Sidebar for filtering components by category
 // Reads from admin-managed categories table via listCategories query
 import { navigate } from "../lib/router";
+import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
 
 interface CategorySidebarProps {
   categories: Array<{
@@ -109,7 +110,10 @@ export function CategorySidebar({
               >
                 <span className="flex items-center justify-between">
                   <span>{cat.label}</span>
-                  <span className="text-xs opacity-60">{cat.count}</span>
+                  {/* Most Recent is a view of everything, so no count */}
+                  {cat.category !== RECENT_CATEGORY_SLUG && (
+                    <span className="text-xs opacity-60">{cat.count}</span>
+                  )}
                 </span>
               </a>
             ) : (
@@ -123,7 +127,10 @@ export function CategorySidebar({
               >
                 <span className="flex items-center justify-between">
                   <span>{cat.label}</span>
-                  <span className="text-xs opacity-60">{cat.count}</span>
+                  {/* Most Recent is a view of everything, so no count */}
+                  {cat.category !== RECENT_CATEGORY_SLUG && (
+                    <span className="text-xs opacity-60">{cat.count}</span>
+                  )}
                 </span>
               </button>
             )}
