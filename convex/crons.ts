@@ -24,6 +24,15 @@ crons.cron(
   {},
 );
 
+// Daily at 4 AM UTC: queue the current and previous month of npm downloads for
+// each approved package. History backfills stay off until an admin starts one.
+crons.cron(
+  "refresh-monthly-downloads",
+  "0 4 * * *",
+  internal.npmDownloads._enqueueDailyRefresh,
+  {},
+);
+
 // Run daily at 2 AM UTC to clean up packages marked for deletion
 // Actual deletion is gated by:
 // - autoDeleteMarkedPackages setting

@@ -40,6 +40,8 @@ Non-admin users are automatically redirected to their profile page. Unauthentica
 
 Tool tabs (Settings, API, Logs, Growth, Broadcast, Activity, Users) have no package count badge. Filter tabs wrap instead of horizontally scrolling, and tooltips appear above the bar.
 
+The Growth tab charts real monthly npm downloads. **Load history from npm** fills in missing history in the background, one request at a time, and pauses by itself if npm rate limits it. Lighter dots mark months where a package is still missing data.
+
 ### Package list
 
 Packages display as expandable rows showing:

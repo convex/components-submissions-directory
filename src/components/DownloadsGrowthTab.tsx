@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAction, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { toast } from "sonner";
 import {
@@ -21,13 +22,21 @@ import {
 // share image so both look identical.
 // ---------------------------------------------------------------------------
 
-type MonthPoint = { month: string; downloads: number; cumulative: number };
+type MonthPoint = {
+  month: string;
+  downloads: number;
+  cumulative: number;
+  // Packages without full npm data for this month
+  missing?: number;
+};
 
 const INK = "#1a1a1a";
 const INK_SOFT = "#6b6b6b";
 const CREAM = "#F7EEDB";
 const CREAM_LIGHT = "#FAF5EA";
 const ORANGE = "#DF5D34";
+// Months where at least one package has no full data yet
+const ORANGE_INCOMPLETE = "rgba(223, 93, 52, 0.4)";
 const DOT_FAINT = "rgba(26, 26, 26, 0.07)";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -47,55 +56,22 @@ function formatMonthLabel(month: string): string {
   return `${names[(m ?? 1) - 1]} ${y}`;
 }
 
-// ---------------------------------------------------------------------------
-// Live sync with the dashboard
-// The stored snapshot supplies the shape of the curve. The headline number
-// comes from the live approved-package total the dashboard also reads, so the
-// two never disagree. Date work lives here rather than in the Convex query,
-// which has to stay deterministic to keep its cache and reactivity.
-// ---------------------------------------------------------------------------
-
-function currentMonthKey(): string {
-  const now = new Date();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  return `${now.getUTCFullYear()}-${m}`;
+function formatDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
-function nextMonthKey(month: string): string {
-  let [year, monthNum] = month.split("-").map(Number);
-  monthNum++;
-  if (monthNum > 12) {
-    monthNum = 1;
-    year++;
-  }
-  return `${year}-${String(monthNum).padStart(2, "0")}`;
-}
-
-// Extend the stored curve through the current month, then land the difference
-// between the snapshot and the live total on the final point. No npm calls.
-function syncMonthsToLiveTotal(
-  storedMonths: Array<MonthPoint>,
-  liveTotal: number,
-  throughMonth: string,
-): Array<MonthPoint> {
-  if (storedMonths.length === 0) return storedMonths;
-  const months = storedMonths.map((m) => ({ ...m }));
-  let last = months[months.length - 1];
-  while (last.month < throughMonth) {
-    last = {
-      month: nextMonthKey(last.month),
-      downloads: 0,
-      cumulative: last.cumulative,
-    };
-    months.push(last);
-  }
-  const previousCumulative =
-    months.length > 1 ? months[months.length - 2].cumulative : 0;
-  // Clamp so an archived or removed package can never make the curve dip
-  const target = Math.max(liveTotal, previousCumulative);
-  last.downloads = target - previousCumulative;
-  last.cumulative = target;
-  return months;
+function formatTimestamp(ms: number): string {
+  return new Date(ms).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 // Linearly interpolate the cumulative value at fractional month index t (0..1)
@@ -118,6 +94,8 @@ type ChartLayout = {
 
 // Draws the dither chart into a 2d context sized width x height (CSS pixels,
 // caller handles devicePixelRatio scaling). progress sweeps 0..1 left to right.
+// Draws over whatever is there and never clears: clearing would punch a
+// transparent hole in the share card, which MP4 (no alpha) records as black.
 function drawDitherChart(
   ctx: CanvasRenderingContext2D,
   opts: {
@@ -127,19 +105,11 @@ function drawDitherChart(
     progress: number;
     dotGap?: number;
     showLabels?: boolean;
-    background?: string | null;
   },
 ): ChartLayout {
   const { width, height, months, progress } = opts;
   const dotGap = opts.dotGap ?? 10;
   const showLabels = opts.showLabels ?? true;
-
-  if (opts.background) {
-    ctx.fillStyle = opts.background;
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    ctx.clearRect(0, 0, width, height);
-  }
 
   const padTop = showLabels ? 26 : 8;
   const padBottom = showLabels ? 28 : 8;
@@ -170,13 +140,15 @@ function drawDitherChart(
   }
 
   // Filled dots under the curve, swept left to right with a per-column ease
-  ctx.fillStyle = ORANGE;
   const sweep = 0.35; // portion of the timeline each column spends rising
   for (let c = 0; c < cols; c++) {
     const colStart = (c / cols) * (1 - sweep);
     const local = Math.min(Math.max((progress - colStart) / sweep, 0), 1);
     if (local === 0) continue;
-    const value = cumulativeAt(months, c / (cols - 1));
+    const t = c / (cols - 1);
+    const value = cumulativeAt(months, t);
+    const month = months[Math.round(t * (months.length - 1))];
+    ctx.fillStyle = month.missing ? ORANGE_INCOMPLETE : ORANGE;
     // Any nonzero value keeps at least one row so the early flat era reads
     // as a thin baseline instead of empty space
     const targetRows = Math.max(
@@ -279,7 +251,6 @@ function drawShareCardFrame(
       progress,
       dotGap: 9,
       showLabels: true,
-      background: null,
     });
     ctx.restore();
 
@@ -319,7 +290,6 @@ function drawShareCardFrame(
       progress,
       dotGap: 8,
       showLabels: true,
-      background: null,
     });
     ctx.restore();
 
@@ -438,9 +408,11 @@ async function recordReplayVideo(
 function AnimatedDitherChart({
   months,
   animationKey,
+  publishedThrough,
 }: {
   months: Array<MonthPoint>;
   animationKey: number;
+  publishedThrough?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -472,7 +444,6 @@ function AnimatedDitherChart({
         progress,
         dotGap: 10,
         showLabels: true,
-        background: null,
       });
     },
     [months],
@@ -530,6 +501,14 @@ function AnimatedDitherChart({
               +{hoverInfo.downloads.toLocaleString("en-US")}
             </span>{" "}
             that month
+            {publishedThrough?.startsWith(hoverInfo.month) &&
+              `, in progress through ${formatDay(publishedThrough)}`}
+            {hoverInfo.missing ? (
+              <span className="text-orange-700">
+                {" "}
+                · incomplete, {hoverInfo.missing} package(s) missing
+              </span>
+            ) : null}
           </span>
         )}
       </div>
@@ -541,6 +520,109 @@ function AnimatedDitherChart({
 // Growth tab
 // ---------------------------------------------------------------------------
 
+const DELAY_CHOICES_SECONDS = [5, 10, 15, 30, 60];
+
+type SyncStatus = NonNullable<
+  FunctionReturnType<typeof api.downloadsGrowth.getDownloadSyncStatus>
+>;
+
+// Backfill progress, queue state and failures
+function SyncStatusPanel({
+  status,
+  incompleteMonths,
+  onDelayChange,
+}: {
+  status: SyncStatus;
+  incompleteMonths: number;
+  onDelayChange: (seconds: number) => void;
+}) {
+  const { totalPackages, loadedPackages, failed } = status;
+  const percent =
+    totalPackages > 0 ? Math.round((loadedPackages / totalPackages) * 100) : 0;
+  const delaySeconds = status.delayMs / 1000;
+  const delayChoices = DELAY_CHOICES_SECONDS.includes(delaySeconds)
+    ? DELAY_CHOICES_SECONDS
+    : [...DELAY_CHOICES_SECONDS, delaySeconds].sort((a, b) => a - b);
+
+  let activity = "Idle";
+  if (status.pausedUntil) {
+    activity = `Paused by npm rate limit until ${formatTimestamp(status.pausedUntil)}, then resumes by itself`;
+  } else if (status.isRunning) {
+    activity = `${status.queuedPackages} package(s) in the queue`;
+    if (status.currentPackage) {
+      activity += ` · fetching ${status.currentPackage}`;
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-bg-card p-4 text-xs text-text-secondary sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p className="tabular-nums">
+          <span className="font-medium text-text-primary">
+            History loaded for {loadedPackages} of {totalPackages} packages
+          </span>
+          {" · "}
+          {status.lastSyncedAt
+            ? `last updated ${formatTimestamp(status.lastSyncedAt)}`
+            : "never synced"}
+        </p>
+        <label className="flex items-center gap-2">
+          Delay between npm requests
+          <select
+            value={delaySeconds}
+            onChange={(e) => onDelayChange(Number(e.target.value))}
+            className="rounded-md border border-border bg-white px-2 py-1 text-xs text-text-primary outline-none transition-colors focus:border-button"
+          >
+            {delayChoices.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds}s
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Packages with full download history"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="mt-3 h-1.5 overflow-hidden rounded-full bg-bg-hover"
+      >
+        <div
+          className="h-full rounded-full transition-[width]"
+          style={{ width: `${percent}%`, backgroundColor: ORANGE }}
+        />
+      </div>
+      <p className="mt-2">{activity}</p>
+      {incompleteMonths > 0 && (
+        <p className="mt-2 flex items-center gap-1.5 text-orange-700">
+          <Warning size={12} weight="bold" />
+          {incompleteMonths} month(s) are incomplete and drawn lighter. Totals
+          will rise as the missing packages load.
+        </p>
+      )}
+      {failed.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-orange-700">
+            {failed.length} package(s) failed
+          </summary>
+          <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
+            {failed.map((pkg) => (
+              <li key={pkg.name}>
+                <span className="font-medium text-text-primary">
+                  {pkg.name}
+                </span>
+                : {pkg.error}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 const DEFAULT_TITLE = "Convex Components: All Time npm Downloads";
 // Components authoring launched December 2025, so the interesting growth
 // window is recent; the chart, image, and video default to 2025 onward
@@ -548,9 +630,14 @@ const DEFAULT_RANGE_START = "2025-01";
 
 export default function DownloadsGrowthTab() {
   const series = useQuery(api.downloadsGrowth.getGrowthSeries);
-  const generateSeries = useAction(api.downloadsGrowth.generateGrowthSeries);
+  const syncStatus = useQuery(api.downloadsGrowth.getDownloadSyncStatus);
+  const startSync = useMutation(api.downloadsGrowth.startDownloadSync);
+  const refreshSeries = useMutation(api.downloadsGrowth.refreshGrowthSeries);
+  const setRequestDelay = useMutation(
+    api.downloadsGrowth.setDownloadRequestDelay,
+  );
 
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [animationKey, setAnimationKey] = useState(0);
 
   // Display range ("YYYY-MM"); null means the default window
@@ -569,6 +656,17 @@ export default function DownloadsGrowthTab() {
   const [videoBlob, setVideoBlob] = useState<Blob | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
+  // Rebuild the chart from stored rows once per visit so approvals and removals
+  // since the last sync show up. Makes no npm requests.
+  const hasRefreshed = useRef(false);
+  useEffect(() => {
+    if (!syncStatus || hasRefreshed.current) return;
+    hasRefreshed.current = true;
+    refreshSeries({}).catch(() => {
+      toast.error("Could not refresh the growth chart");
+    });
+  }, [syncStatus, refreshSeries]);
+
   // Revoke stale object URLs
   useEffect(() => {
     return () => {
@@ -584,17 +682,8 @@ export default function DownloadsGrowthTab() {
   // Months inside the selected window drive the chart, image, and video.
   // Cumulative values stay all time running totals; the range only frames
   // the view, so the default window starts at Jan 2025.
-  // The stored curve is extended to the current month and trued up to the
-  // live approved-package total before anything renders.
-  const allMonths = useMemo(
-    () =>
-      series
-        ? syncMonthsToLiveTotal(
-            series.months,
-            series.liveTotalDownloads,
-            currentMonthKey(),
-          )
-        : [],
+  const allMonths: Array<MonthPoint> = useMemo(
+    () => series?.months ?? [],
     [series],
   );
   const seriesStart = allMonths[0]?.month ?? DEFAULT_RANGE_START;
@@ -610,7 +699,7 @@ export default function DownloadsGrowthTab() {
   // The card and video show the total through the end of the window
   const windowTotal =
     visibleMonths[visibleMonths.length - 1]?.cumulative ??
-    series?.liveTotalDownloads ??
+    series?.totalDownloads ??
     0;
 
   const handleRangeChange = (which: "start" | "end", value: string) => {
@@ -624,32 +713,37 @@ export default function DownloadsGrowthTab() {
     setAnimationKey((k) => k + 1);
   };
 
-  // Default refresh is incremental: reads the stored all time downloads the
-  // dashboard already tracks (no npm calls) and only fetches full history for
-  // packages new since the last snapshot. fullRebuild forces a complete
-  // refetch from npm for precise month by month attribution.
-  const handleRefreshData = async (fullRebuild = false) => {
-    if (isGenerating) return;
-    setIsGenerating(true);
+  const missingPackages = syncStatus
+    ? syncStatus.totalPackages - syncStatus.loadedPackages
+    : 0;
+  const incompleteMonths = allMonths.filter((m) => m.missing).length;
+  const isSyncing = syncStatus?.isRunning ?? false;
+
+  // Queue npm requests. Packages without history load all of it, the rest
+  // refetch the current and previous month. Runs in the background.
+  const handleSync = async (fullRebuild = false) => {
+    if (isStarting) return;
+    setIsStarting(true);
     try {
-      const result = await generateSeries(fullRebuild ? { fullRebuild } : {});
-      const source =
-        result.mode === "incremental"
-          ? "synced from stored totals"
-          : "rebuilt from npm history";
+      const { queued } = await startSync(fullRebuild ? { fullRebuild } : {});
       toast.success(
-        `Growth data ${source}: ${result.totalDownloads.toLocaleString("en-US")} downloads across ${result.packagesIncluded} components`,
+        queued > 0
+          ? `Queued ${queued} package(s). You can leave this page.`
+          : "Everything was synced in the last hour",
       );
-      if (result.packagesFailed.length > 0) {
-        toast.warning(
-          `${result.packagesFailed.length} package(s) could not be fetched from npm`,
-        );
-      }
-      setAnimationKey((k) => k + 1);
     } catch {
-      toast.error("Failed to generate growth data");
+      toast.error("Could not start the npm sync");
     } finally {
-      setIsGenerating(false);
+      setIsStarting(false);
+    }
+  };
+
+  const handleDelayChange = async (seconds: number) => {
+    try {
+      await setRequestDelay({ delayMs: seconds * 1000 });
+      toast.success(`npm requests now run ${seconds} seconds apart`);
+    } catch {
+      toast.error("Could not save the delay");
     }
   };
 
@@ -658,9 +752,12 @@ export default function DownloadsGrowthTab() {
         months: visibleMonths,
         title: title.trim() || DEFAULT_TITLE,
         totalDownloads: windowTotal,
-        packagesIncluded: series.livePackagesIncluded,
-        // The total is live, so the card is dated when it is generated
-        generatedAt: Date.now(),
+        packagesIncluded: series.packagesIncluded,
+        // Dated by the data, since npm publishes a day or two late. Noon UTC
+        // keeps the calendar day the same across the US and Europe.
+        generatedAt: series.publishedThrough
+          ? Date.parse(`${series.publishedThrough}T12:00:00Z`)
+          : series.generatedAt,
         chartOnly,
       }
     : null;
@@ -750,14 +847,6 @@ export default function DownloadsGrowthTab() {
     );
   };
 
-  const generatedDate = series
-    ? new Date(series.generatedAt).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
-    : null;
-
   return (
     <div className="space-y-4">
       {/* Header: the number and the controls */}
@@ -771,22 +860,22 @@ export default function DownloadsGrowthTab() {
               </p>
             </div>
             <p className="mt-2 text-4xl font-light text-text-primary tabular-nums sm:text-5xl">
-              {series ? series.liveTotalDownloads.toLocaleString("en-US") : "—"}
+              {series ? series.totalDownloads.toLocaleString("en-US") : "—"}
             </p>
             <p className="mt-1.5 text-xs text-text-secondary">
               {series
-                ? `Cumulative npm downloads across ${series.livePackagesIncluded} approved components · same figure as the dashboard All Time card`
-                : "No growth data generated yet"}
+                ? `Cumulative npm downloads across ${series.packagesIncluded} approved components`
+                : "Monthly history has not been loaded yet"}
+              {series?.publishedThrough &&
+                ` through ${formatDay(series.publishedThrough)}`}
             </p>
-            {series && (
-              <p className="mt-1 text-xs text-text-secondary">
-                Total updates live from stored npm data with no npm requests.
-                Month by month curve last rebuilt {generatedDate}
-                {series.livePackagesIncluded > series.snapshotPackagesIncluded
-                  ? ` · ${series.livePackagesIncluded - series.snapshotPackagesIncluded} component(s) added since, their history sits in the current month until you refresh`
-                  : ""}
-              </p>
-            )}
+            {series?.storedTotal !== undefined &&
+              series.storedTotal !== series.totalDownloads && (
+                <p className="mt-1 text-xs text-text-secondary">
+                  Dashboard total: {series.storedTotal.toLocaleString("en-US")}.
+                  The two match once every package has loaded.
+                </p>
+              )}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <div className="flex gap-2">
@@ -799,24 +888,28 @@ export default function DownloadsGrowthTab() {
                 Replay
               </button>
               <button
-                onClick={() => void handleRefreshData()}
-                disabled={isGenerating}
-                title="Rebuilds the monthly curve from stored totals. Only components added since the last rebuild are fetched from npm, so this stays well under npm rate limits."
+                onClick={() => void handleSync()}
+                disabled={isStarting || isSyncing || !syncStatus}
+                title="Loads full history for packages that are missing it and refetches the current and previous month for the rest. Requests run one at a time in the background."
                 className="flex items-center gap-2 rounded-lg bg-button px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <ArrowsClockwise
                   size={14}
                   weight="bold"
-                  className={isGenerating ? "animate-spin" : ""}
+                  className={isSyncing ? "animate-spin" : ""}
                 />
-                {isGenerating ? "Refreshing…" : "Refresh curve"}
+                {isSyncing
+                  ? "Syncing…"
+                  : missingPackages > 0
+                    ? "Load history from npm"
+                    : "Sync from npm"}
               </button>
             </div>
             {series && (
               <button
-                onClick={() => void handleRefreshData(true)}
-                disabled={isGenerating}
-                title="Refetches every component's full download history from npm. Slow and rate limit heavy; only needed after components are removed."
+                onClick={() => void handleSync(true)}
+                disabled={isStarting || isSyncing}
+                title="Refetches every component's full history from npm. Takes a while and is rarely needed. Existing data stays until it is replaced."
                 className="text-xs text-text-secondary underline-offset-2 transition-colors hover:text-text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Full rebuild from npm
@@ -825,6 +918,14 @@ export default function DownloadsGrowthTab() {
           </div>
         </div>
       </div>
+
+      {syncStatus && (
+        <SyncStatusPanel
+          status={syncStatus}
+          incompleteMonths={incompleteMonths}
+          onDelayChange={(seconds) => void handleDelayChange(seconds)}
+        />
+      )}
 
       {/* The hockey stick */}
       <div
@@ -839,21 +940,21 @@ export default function DownloadsGrowthTab() {
           <div className="flex h-[380px] flex-col items-center justify-center gap-3 text-center">
             <TrendUp size={28} weight="light" className="text-text-secondary" />
             <p className="max-w-sm text-sm text-text-secondary">
-              No growth data yet. Generate data to build the all time downloads
-              curve from npm download history for every approved component.
-              After this one time build, refreshes read from the stored totals.
+              No monthly history yet. Load it from npm to build the chart. It
+              runs in the background, one request at a time, and picks up where
+              it left off if npm rate limits it.
             </p>
             <button
-              onClick={() => void handleRefreshData()}
-              disabled={isGenerating}
+              onClick={() => void handleSync()}
+              disabled={isStarting || isSyncing || !syncStatus}
               className="flex items-center gap-2 rounded-lg bg-button px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ArrowsClockwise
                 size={14}
                 weight="bold"
-                className={isGenerating ? "animate-spin" : ""}
+                className={isSyncing ? "animate-spin" : ""}
               />
-              {isGenerating ? "Fetching npm history…" : "Generate data"}
+              {isSyncing ? "Loading npm history…" : "Load history from npm"}
             </button>
           </div>
         ) : (
@@ -904,19 +1005,11 @@ export default function DownloadsGrowthTab() {
             <AnimatedDitherChart
               months={visibleMonths}
               animationKey={animationKey}
+              publishedThrough={series.publishedThrough}
             />
           </>
         )}
       </div>
-
-      {/* Skipped packages note: kept out of the header and chart so screen
-          recordings of the growth curve stay clean */}
-      {series && series.packagesFailed.length > 0 && (
-        <p className="flex items-center gap-1.5 px-1 text-xs text-orange-700">
-          <Warning size={12} weight="bold" />
-          {series.packagesFailed.length} package(s) skipped on the last run
-        </p>
-      )}
 
       {/* Share image builder */}
       <div className="rounded-lg border border-border bg-bg-card p-4 sm:p-6">

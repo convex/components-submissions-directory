@@ -11,9 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Most Recent category below Official Convex Components, listing every approved component newest first at `/components/categories/most-recent` (2026-12-29 07:50 UTC)
 - Most Recent page hides thumbnails by default, with a Hide thumbnails toggle under Admin > Category Management (2026-12-30 00:27 UTC)
+- Growth tab shows history progress, last updated time, failed packages and incomplete months (2026-12-30 06:42 UTC)
 
 ### Fixed
 
+- Growth chart uses real monthly npm downloads instead of adding missed months to the current one (2026-12-30 06:42 UTC)
+- All time download totals no longer get stuck when npm rate limits a refresh (2026-12-30 06:42 UTC)
+- Growth replay video no longer has a black chart area in MP4 (2026-12-30 06:42 UTC)
 - Approving an already approved component again no longer moves it to the top of Newest (2026-12-29 07:50 UTC)
 
 - Component listings show README images again (2026-12-17)

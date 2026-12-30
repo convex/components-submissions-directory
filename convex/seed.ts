@@ -5,6 +5,7 @@ import { internalAction, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { fetchNpmPackageHandler } from "./packages";
+import { enqueueDownloadSyncs, PRIORITY } from "./npmDownloads";
 
 // Official component data from convex.dev/components (sourced from components.ts)
 // Each component can optionally specify featured: true for homepage featuring
@@ -87,7 +88,6 @@ async function patchExistingOfficialComponent(ctx: any, existing: any, args: any
     unpackedSize: args.unpackedSize,
     totalFiles: args.totalFiles,
     lastPublish: args.lastPublish,
-    weeklyDownloads: args.weeklyDownloads,
     collaborators: args.collaborators,
     repositoryUrl: args.repositoryUrl,
   });
@@ -107,7 +107,7 @@ async function insertNewOfficialComponent(ctx: any, args: any) {
     unpackedSize: args.unpackedSize,
     totalFiles: args.totalFiles,
     lastPublish: args.lastPublish,
-    weeklyDownloads: args.weeklyDownloads,
+    weeklyDownloads: 0, // filled in by the downloads queue
     collaborators: args.collaborators,
     maintainerNames,
     submittedAt: Date.now(),
@@ -151,7 +151,6 @@ export const _upsertOfficialComponent = internalMutation({
     unpackedSize: v.number(),
     totalFiles: v.number(),
     lastPublish: v.string(),
-    weeklyDownloads: v.number(),
     collaborators: v.array(v.object({ name: v.string(), avatar: v.string() })),
   },
   returns: v.object({
@@ -164,10 +163,14 @@ export const _upsertOfficialComponent = internalMutation({
       .withIndex("by_name", (q) => q.eq("name", args.name))
       .first();
 
-    if (existing) {
-      return await patchExistingOfficialComponent(ctx, existing, args);
-    }
-    return await insertNewOfficialComponent(ctx, args);
+    const result = existing
+      ? await patchExistingOfficialComponent(ctx, existing, args)
+      : await insertNewOfficialComponent(ctx, args);
+    await enqueueDownloadSyncs(ctx, [{ _id: result.id, name: args.name }], {
+      priority: PRIORITY.routine,
+      backfill: true,
+    });
+    return result;
   },
 });
 
@@ -209,7 +212,6 @@ async function seedSingleComponent(ctx: any, comp: any, reviewStatus: string) {
     unpackedSize: npmData.unpackedSize || 0,
     totalFiles: npmData.totalFiles || 0,
     lastPublish: npmData.lastPublish || new Date().toISOString(),
-    weeklyDownloads: npmData.weeklyDownloads || 0,
     collaborators: npmData.collaborators || [],
   });
 }

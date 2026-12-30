@@ -940,9 +940,69 @@ const applicationTables = {
     .index("by_tokenIdentifier_and_status", ["tokenIdentifier", "status"])
     .index("by_status", ["status"]),
 
+  // Real npm downloads, one row per package per month. Rows are replaced on
+  // every fetch, so writing the same month twice is safe.
+  npmMonthlyDownloads: defineTable({
+    packageId: v.id("packages"),
+    month: v.string(), // "YYYY-MM"
+    downloads: v.number(),
+    through: v.string(), // last day covered, "YYYY-MM-DD"
+  }).index("by_packageId_and_month", ["packageId", "month"]),
+
+  // Download sync state, one row per package. Doubles as the job list for the
+  // npm downloads queue (see convex/npmDownloads.ts).
+  npmDownloadSyncs: defineTable({
+    packageId: v.id("packages"),
+    packageName: v.string(),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("synced"),
+      v.literal("failed"),
+    ),
+    priority: v.number(), // lower runs first
+    queuedAt: v.number(),
+    // Fetch the full history if it is not complete yet
+    wantBackfill: v.boolean(),
+    backfillComplete: v.boolean(),
+    stage: v.union(v.literal("weekly"), v.literal("range")),
+    createdDate: v.optional(v.string()), // npm created date
+    cursor: v.optional(v.string()), // next day to fetch; survives failures
+    target: v.optional(v.string()), // last published day for this run
+    weeklyDownloads: v.optional(v.number()), // held until the run finishes
+    through: v.optional(v.string()), // synced through this day
+    attempts: v.number(),
+    lastError: v.optional(v.string()),
+    notOnNpm: v.optional(v.boolean()),
+    lastSyncedAt: v.optional(v.number()),
+  })
+    .index("by_packageId", ["packageId"])
+    .index("by_status_and_priority_and_queuedAt", [
+      "status",
+      "priority",
+      "queuedAt",
+    ]),
+
+  // Single row: the state of the one queue every npm downloads call goes through
+  npmDownloadQueue: defineTable({
+    status: v.union(
+      v.literal("idle"),
+      v.literal("waiting"),
+      v.literal("fetching"),
+    ),
+    // Bumped on every step, so stale ticks and late results do nothing
+    generation: v.number(),
+    nextAllowedAt: v.number(),
+    pausedUntil: v.optional(v.number()), // set while npm is rate limiting
+    rateLimitHits: v.number(), // consecutive 429s
+    currentSyncId: v.optional(v.id("npmDownloadSyncs")),
+    // Set once an admin starts the backfill; the daily cron waits for it
+    backfillStartedAt: v.optional(v.number()),
+    lastSeriesRebuildAt: v.optional(v.number()),
+  }),
+
   // Latest aggregated all-time downloads growth series across approved packages.
-  // One snapshot document at a time (old ones deleted on save); built on demand
-  // from the npm downloads API by the admin Growth tab.
+  // One snapshot document at a time (old ones deleted on save), rebuilt from
+  // npmMonthlyDownloads.
   downloadGrowthSeries: defineTable({
     generatedAt: v.number(),
     startMonth: v.string(), // "YYYY-MM"
@@ -952,14 +1012,19 @@ const applicationTables = {
         month: v.string(), // "YYYY-MM"
         downloads: v.number(), // downloads in that month across all packages
         cumulative: v.number(), // running all-time total through that month
+        missing: v.optional(v.number()), // packages without full data for it
       }),
     ),
     packagesIncluded: v.number(),
     packagesFailed: v.array(v.string()),
     totalDownloads: v.number(),
-    // Packages baked into this snapshot's months; lets refreshes stay
-    // incremental (only new packages need their npm history fetched)
+    // Every approved package the snapshot covers, loaded or not
     packageNames: v.optional(v.array(v.string())),
+    // Set on snapshots built from npmMonthlyDownloads. Older ones guessed at
+    // recent months, so the Growth tab ignores them.
+    source: v.optional(v.literal("monthlyRows")),
+    publishedThrough: v.optional(v.string()), // last day npm has published
+    storedTotal: v.optional(v.number()), // dashboard total at build time
   }),
 
   // Admin-granted API access per user email (checked at key generation and profile gate)

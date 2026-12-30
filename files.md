@@ -251,6 +251,7 @@ Main package business logic. Contains:
 ### `convex/crons.ts`
 
 Scheduled cron jobs for background tasks:
+- `refresh-monthly-downloads`: Daily at 4 AM UTC, calls `internal.npmDownloads._enqueueDailyRefresh` to refetch the current and previous month for packages with full history; new and failed packages join only after an admin has started the backfill
 - `check-and-refresh-packages`: Daily at 3 AM UTC, checks for stale packages to refresh npm data
 - `cleanup-old-thumbnail-jobs`: Weekly on Sundays at 4 AM UTC, removes failed thumbnail jobs
 - `cleanup-marked-for-deletion`: Daily at 2 AM UTC, permanently deletes packages past the waiting period (configurable via admin settings)
@@ -260,7 +261,11 @@ Scheduled cron jobs for background tasks:
 
 ### `convex/downloadsGrowth.ts`
 
-All time downloads growth series for the admin Growth tab. `getGrowthSeries` (admin-gated query, null for non-admins or when no snapshot exists) returns the latest `downloadGrowthSeries` snapshot alongside live totals read straight off the packages table: `liveTotalDownloads` and `livePackagesIncluded` (the same approved-only sum the dashboard's All Time card shows) plus `snapshotTotal` and `snapshotPackagesIncluded` for what the stored curve covers. The stored snapshot supplies the shape of the curve, the live sum supplies the headline number, and the client trues the final point up, so the chart is current on every load with zero npm requests. A shared `readGrowthPackages(ctx)` helper backs both the query and `_getGrowthPackages` so the two can never drift. The query stays deterministic (no `Date.now()`); month extension to today happens client side. `generateGrowthSeries` (admin action) has two modes: the default incremental refresh reuses the snapshot's stored months, trues the newest point up against the stored `allTimeDownloads` sum (the same figure the dashboard shows, zero npm calls), and fetches full npm history only for packages new since the snapshot (tracked via `packageNames`); a full rebuild fetches every approved, visible, not-marked-for-deletion package's daily download history from `api.npmjs.org/downloads/range` in 540-day windows and runs automatically when there is no usable snapshot or packages were removed, or on demand via `fullRebuild`. Months aggregate into a cumulative series with leading empty months trimmed to one lead-in, saved via `_saveGrowthSeries` (keeps only the newest). npm rate limits bursts, so fetching is fully sequential with 400ms spacing, 4-attempt exponential backoff on 429/5xx, and a second retry pass; a package counts only if every window succeeds, and failures are recorded in `packagesFailed`.
+Backend for the admin Growth tab. `getGrowthSeries` (admin only) returns the latest `downloadGrowthSeries` snapshot, ignoring snapshots built before monthly rows existed. `getDownloadSyncStatus` returns backfill progress, queue state, last updated time and failed packages, reading only small sync rows. `startDownloadSync` queues every approved package (`fullRebuild` refetches all history), `setDownloadRequestDelay` stores the delay between npm requests, and `refreshGrowthSeries` rebuilds the chart with no npm calls. `_rebuildSeries` reads `npmMonthlyDownloads` in batches for the currently approved packages and saves the snapshot, so removing a package never refetches the others.
+
+### `convex/npmDownloads.ts`
+
+The one queue every npm downloads API call goes through, one request at a time. `_tick` claims a request, `_fetch` makes it, `_saveResult` stores it and schedules the next tick, so progress is saved after every request. A 429 pauses the whole queue for the longer of `Retry-After` and a doubling backoff. A generation number drops stale ticks and late results, and a watchdog tick recovers from a dead action. `enqueueDownloadSyncs` is called by submit, refresh, rename and seed; `removeDownloadHistory` by package deletes. `allTimeDownloads` is written here only, as the sum of a package's monthly rows once its backfill is complete. `_enqueueDailyRefresh` is the daily cron, and `_enqueueByName` loads named packages for testing.
 
 ### `convex/readmeAutoUpdate.ts`
 
@@ -665,6 +670,10 @@ Slug, label and description of the built-in Most Recent category (`/components/c
 
 Composable markdown cleanup pipeline for LLM- and user-authored content before remark-gfm parses it. Exports `MarkdownNormalizer`, individual normalizers (`normalizeLineEndings`, `normalizeUnicodeBullets`), and `normalizeMarkdown()` which runs `DEFAULT_MARKDOWN_NORMALIZERS` in order. Used by `src/components/Markdown.tsx`, content generation (`convex/seoContent.ts`), package saves (`convex/packages.ts`), markdown/llms HTTP output (`convex/http.ts`, `convex/router.ts`), and `shared/buildSkillMd.ts`. Add new normalizers to the default array when more predictable-parse fixes are needed.
 
+### `shared/npmDownloads.ts`
+
+Pure rules for monthly npm downloads: month aligned request windows of at most 540 days, month buckets, refresh start, `Retry-After` parsing, failure and backoff planning, and `buildSeries`, which sums monthly rows and counts missing packages per month.
+
 ### `shared/readmeListing.ts`
 
 README cleanup for component listings without include markers (`cleanReadmeForListing`): strips HTML comments and badge-only lines while keeping demo GIFs, screenshots, diagrams, and linked video thumbnails.
@@ -782,7 +791,7 @@ Mounted once in `src/main.tsx`. Calls `touchMyAccount` once per page load, subsc
 
 ### `src/components/DownloadsGrowthTab.tsx`
 
-Admin Growth tab. Renders the cumulative all time npm downloads series (from `api.downloadsGrowth.getGrowthSeries`) as an animated dither dot-matrix chart on a canvas. `syncMonthsToLiveTotal` extends the stored curve through the current month and lands the difference between the snapshot and `liveTotalDownloads` on the final point (clamped so the curve can never dip), so the header number, chart, share image, and video all match the dashboard All Time card without any npm requests. Chart detail:  orange dots rising over a faint dot grid on warm cream, swept left to right with per-column ease-out on load, replay, and refresh, with a one-dot baseline for nonzero months and a hover readout of month, running total, and monthly downloads. Includes a Refresh curve button (runs `generateGrowthSeries`, incremental by default with a mode-aware toast) plus a "Full rebuild from npm" link for a complete refetch, both with tooltips spelling out their npm rate limit cost, a From/To month range selector defaulting to Jan 2025 that frames the chart, image, and video (cumulative totals stay all time), a replay video recorder (share card animation captured off screen at 1200 x 630 via `canvas.captureStream` and MediaRecorder, MP4 preferred with WebM fallback, inline preview and download), and a share image builder that renders a 1200 x 630 PNG at 2x, either a full card with editable serif title, orange total, chart, and footer, or a chart-only variant, with download, copy to clipboard (falls back to download), and post on X (copies image, opens prefilled draft) actions.
+Admin Growth tab. Draws the cumulative npm downloads series from `api.downloadsGrowth.getGrowthSeries` as an animated dither dot chart on a canvas. Months where any package lacks full data are drawn lighter and labeled incomplete on hover; the current month reads as in progress. `SyncStatusPanel` shows backfill progress, last updated time, queue or rate limit state, the request delay and failed packages. Also has a month range selector, a 1200 x 630 PNG share image (full card or chart only) with download, copy and post on X, and a replay video recorder (MP4, WebM fallback). `drawDitherChart` never clears its canvas, since a transparent area records as black in MP4.
 
 ### `src/components/ComponentListRow.tsx`
 
@@ -1018,6 +1027,10 @@ Production build output directory.
 NPM package dependencies. Not tracked in git.
 
 ## Development Files
+
+### `tests/npm-downloads.test.ts`
+
+Node test for `shared/npmDownloads.ts`: monthly bucketing, windows that never split a month, resume after a 429, `Retry-After`, package removal, and gaps flagged on their own month.
 
 ### `tests/readme-listing.test.ts`
 

@@ -40,6 +40,11 @@ import {
   GUEST_PREFLIGHT_SETTING_KEY,
   SIGNED_IN_MAX_CHECKS_PER_HOUR,
 } from "./preflight";
+import {
+  enqueueDownloadSyncs,
+  PRIORITY,
+  removeDownloadHistory,
+} from "./npmDownloads";
 import { api, internal } from "./_generated/api";
 import { Id, Doc } from "./_generated/dataModel";
 import { buildSkillMdFromContent } from "../shared/buildSkillMd";
@@ -1143,9 +1148,6 @@ const fetchNpmPackageReturnValidator = v.object({
   unpackedSize: v.number(),
   totalFiles: v.number(),
   lastPublish: v.string(),
-  // undefined = downloads API failed; caller preserves the stored value
-  weeklyDownloads: v.optional(v.number()),
-  allTimeDownloads: v.optional(v.number()),
   collaborators: v.array(
     v.object({
       name: v.string(),
@@ -1158,96 +1160,9 @@ const fetchNpmPackageReturnValidator = v.object({
 // npm asks API consumers to identify themselves; also lowers block risk
 const NPM_USER_AGENT =
   "convex-components-directory (+https://www.convex.dev/components)";
-// npm has no download data before this date (same floor npmjs.com uses)
-const NPM_DOWNLOADS_EPOCH = "2015-01-10";
-// npm's point API silently clamps ranges to ~18 months; stay safely under it
-const NPM_MAX_WINDOW_DAYS = 540;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
-const toDateString = (d: Date) => d.toISOString().slice(0, 10);
-
-// Fetch last-week downloads via npm's alias endpoint. This is the exact
-// number npmjs.com shows (the most recent 7 fully-reported days). An explicit
-// date window ending today undercounts because npm data lags 1-2 days.
-// Returns undefined on failure so stored values are never zeroed out.
-async function fetchLastWeekDownloads(
-  packageName: string,
-): Promise<number | undefined> {
-  try {
-    const url = `https://api.npmjs.org/downloads/point/last-week/${encodeURIComponent(packageName)}`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: { "User-Agent": NPM_USER_AGENT },
-    });
-    if (!response.ok) return undefined;
-    const data = await response.json();
-    if (typeof data.downloads !== "number") return undefined;
-    return data.downloads;
-  } catch {
-    return undefined;
-  }
-}
-
-// Fetch downloads for one explicit date window.
-// Returns undefined on any failure or when npm clamps the range (a shifted
-// start date means the number does not cover the requested window).
-async function fetchDownloadsWindow(
-  packageName: string,
-  start: string,
-  end: string,
-): Promise<number | undefined> {
-  try {
-    const url = `https://api.npmjs.org/downloads/point/${start}:${end}/${encodeURIComponent(packageName)}`;
-    const response = await fetch(url, {
-      method: "GET",
-      headers: { "User-Agent": NPM_USER_AGENT },
-    });
-    if (!response.ok) return undefined;
-    const data = await response.json();
-    if (typeof data.downloads !== "number" || data.start !== start) {
-      return undefined;
-    }
-    return data.downloads;
-  } catch {
-    return undefined;
-  }
-}
-
-// Compute true all-time downloads by summing sequential windows of at most
-// 540 days from the package created date (npm clamps wider ranges to 18
-// months, so a single wide request silently undercounts).
-// Returns undefined if any window fails so the stored value is preserved.
-async function fetchAllTimeDownloads(
-  packageName: string,
-  createdIso: string | undefined,
-): Promise<number | undefined> {
-  const epochMs = new Date(NPM_DOWNLOADS_EPOCH).getTime();
-  const createdMs = createdIso ? new Date(createdIso).getTime() : NaN;
-  const todayMs = Date.now();
-  let cursor = Number.isFinite(createdMs)
-    ? Math.max(createdMs, epochMs)
-    : epochMs;
-  if (cursor > todayMs) cursor = todayMs;
-
-  let total = 0;
-  while (cursor <= todayMs) {
-    const windowEndMs = Math.min(
-      cursor + (NPM_MAX_WINDOW_DAYS - 1) * DAY_MS,
-      todayMs,
-    );
-    // Sequential on purpose: stays gentle on npm's API
-    const downloads = await fetchDownloadsWindow(
-      packageName,
-      toDateString(new Date(cursor)),
-      toDateString(new Date(windowEndMs)),
-    );
-    if (downloads === undefined) return undefined;
-    total += downloads;
-    cursor = windowEndMs + DAY_MS;
-  }
-  return total;
-}
-
+// Registry metadata only. Download counts come from the queue in
+// npmDownloads.ts, the one place that calls npm's downloads API.
 export async function fetchNpmPackageHandler(
   _ctx: any,
   args: { packageName: string },
@@ -1259,7 +1174,6 @@ export async function fetchNpmPackageHandler(
   const encodedName = name.startsWith("@") ? name.replace("/", "%2F") : name;
   const registryUrl = `https://registry.npmjs.org/${encodedName}`;
 
-  // Metadata first: the all-time computation needs time.created
   const metadataResponse = await fetch(registryUrl, {
     method: "GET",
     headers: { "User-Agent": NPM_USER_AGENT },
@@ -1272,12 +1186,6 @@ export async function fetchNpmPackageHandler(
   }
 
   const metadata = await metadataResponse.json();
-
-  // undefined (not 0) on failure so stored values are never zeroed out
-  const [weeklyDownloads, allTimeDownloads] = await Promise.all([
-    fetchLastWeekDownloads(name),
-    fetchAllTimeDownloads(name, metadata.time?.created),
-  ]);
 
   // Get latest version info
   const latestVersion = metadata["dist-tags"]?.latest;
@@ -1332,8 +1240,6 @@ export async function fetchNpmPackageHandler(
     unpackedSize: versionData.dist?.unpackedSize || 0,
     totalFiles: versionData.dist?.fileCount || 0,
     lastPublish,
-    weeklyDownloads,
-    allTimeDownloads,
     collaborators,
     npmUrl: `https://www.npmjs.com/package/${encodeURIComponent(name)}`,
   };
@@ -1361,6 +1267,7 @@ async function fetchAndUpdateNpmData(
   ctx: any,
   packageId: Id<"packages">,
   existingPkg: any,
+  downloads: "routine" | "user",
 ) {
   const packageData: any = await fetchNpmPackageHandler(ctx, {
     packageName: existingPkg.name,
@@ -1368,16 +1275,6 @@ async function fetchAndUpdateNpmData(
 
   const repositoryUrl = existingPkg.repositoryUrl || packageData.repositoryUrl;
   const homepageUrl = existingPkg.homepageUrl || packageData.homepageUrl;
-
-  // Surface partial failures without losing data: undefined download fields
-  // are skipped by the mutation, keeping the last good stored values.
-  const failedFields: string[] = [];
-  if (packageData.weeklyDownloads === undefined) failedFields.push("weekly");
-  if (packageData.allTimeDownloads === undefined) failedFields.push("all-time");
-  const refreshError =
-    failedFields.length > 0
-      ? `npm downloads API failed for ${failedFields.join(" and ")} counts; kept previous values`
-      : undefined;
 
   await ctx.runMutation(internal.packages._updateNpmDataAndTimestamp, {
     packageId,
@@ -1389,10 +1286,8 @@ async function fetchAndUpdateNpmData(
     unpackedSize: packageData.unpackedSize,
     totalFiles: packageData.totalFiles,
     lastPublish: packageData.lastPublish,
-    weeklyDownloads: packageData.weeklyDownloads,
-    allTimeDownloads: packageData.allTimeDownloads,
     collaborators: packageData.collaborators,
-    refreshError,
+    downloads,
   });
 }
 
@@ -1411,7 +1306,7 @@ export const refreshNpmData = action({
     }
 
     try {
-      await fetchAndUpdateNpmData(ctx, args.packageId, pkg);
+      await fetchAndUpdateNpmData(ctx, args.packageId, pkg, "user");
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
@@ -1679,8 +1574,8 @@ function buildPackageInsertData(
 
   return {
     ...packageData,
-    // New submissions have no prior data, so 0 is the correct fallback here
-    weeklyDownloads: packageData.weeklyDownloads ?? 0,
+    // Filled in by the downloads queue right after the insert
+    weeklyDownloads: 0,
     repositoryUrl: validated.repositoryUrl,
     submitterName: args.submitterName,
     submitterEmail,
@@ -1719,7 +1614,6 @@ export const _addPackage = internalMutation({
     totalFiles: v.number(),
     lastPublish: v.string(),
     weeklyDownloads: v.number(),
-    allTimeDownloads: v.optional(v.number()),
     collaborators: v.array(
       v.object({
         name: v.string(),
@@ -1757,7 +1651,12 @@ export const _addPackage = internalMutation({
   },
   returns: v.id("packages"),
   handler: async (ctx, args) => {
-    return await addPackageHelper(ctx, args);
+    const packageId = await addPackageHelper(ctx, args);
+    await enqueueDownloadSyncs(ctx, [{ _id: packageId, name: args.name }], {
+      priority: PRIORITY.user,
+      backfill: true,
+    });
+    return packageId;
   },
 });
 
@@ -1792,8 +1691,6 @@ async function updateExistingPackage(
     unpackedSize: args.unpackedSize,
     totalFiles: args.totalFiles,
     lastPublish: args.lastPublish,
-    weeklyDownloads: args.weeklyDownloads,
-    allTimeDownloads: args.allTimeDownloads,
     collaborators: args.collaborators,
     maintainerNames,
     npmUrl: args.npmUrl,
@@ -1856,7 +1753,6 @@ async function insertNewPackage(
     totalFiles: args.totalFiles,
     lastPublish: args.lastPublish,
     weeklyDownloads: args.weeklyDownloads,
-    allTimeDownloads: args.allTimeDownloads,
     collaborators: args.collaborators,
     npmUrl: args.npmUrl,
     submitterName: args.submitterName,
@@ -1918,7 +1814,6 @@ async function updateNpmDataHelper(ctx: any, args: any) {
     totalFiles: args.totalFiles,
     lastPublish: args.lastPublish,
     weeklyDownloads: args.weeklyDownloads,
-    allTimeDownloads: args.allTimeDownloads,
     maintainerNames,
   };
 
@@ -1952,7 +1847,6 @@ const npmDataArgs = {
   totalFiles: v.number(),
   lastPublish: v.string(),
   weeklyDownloads: v.number(),
-  allTimeDownloads: v.optional(v.number()),
   collaborators: v.array(
     v.object({
       name: v.string(),
@@ -1982,7 +1876,6 @@ export const updateNpmData = mutation({
     totalFiles: v.number(),
     lastPublish: v.string(),
     weeklyDownloads: v.number(),
-    allTimeDownloads: v.optional(v.number()),
     collaborators: v.array(
       v.object({
         name: v.string(),
@@ -2690,6 +2583,7 @@ export const deletePackage = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await requireAdminIdentity(ctx);
+    await removeDownloadHistory(ctx, args.packageId);
     await ctx.db.delete("packages", args.packageId);
     await recountCategoryStats(ctx);
     return null;
@@ -5411,16 +5305,15 @@ export const _updateNpmDataAndTimestamp = internalMutation({
     unpackedSize: v.number(),
     totalFiles: v.number(),
     lastPublish: v.string(),
-    weeklyDownloads: v.optional(v.number()),
-    allTimeDownloads: v.optional(v.number()),
     collaborators: v.array(
       v.object({
         name: v.string(),
         avatar: v.string(),
       }),
     ),
-    // Set when the downloads API partially failed (metadata still updated)
-    refreshError: v.optional(v.string()),
+    // "routine" updates the counts the package already tracks; "user" also
+    // loads its full history if that is missing
+    downloads: v.union(v.literal("routine"), v.literal("user")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -5437,16 +5330,8 @@ export const _updateNpmDataAndTimestamp = internalMutation({
       collaborators: args.collaborators,
       maintainerNames,
       lastRefreshedAt: Date.now(),
-      refreshError: args.refreshError,
+      refreshError: undefined,
     };
-    // Downloads fields are skipped when undefined (downloads API failed or
-    // returned a clamped range) so the last good stored value is preserved.
-    if (args.weeklyDownloads !== undefined) {
-      patch.weeklyDownloads = args.weeklyDownloads;
-    }
-    if (args.allTimeDownloads !== undefined) {
-      patch.allTimeDownloads = args.allTimeDownloads;
-    }
 
     // Rebuild SKILL.md when the npm version changed so the stored skill
     // stays in sync with the version pinned in its frontmatter and install section.
@@ -5470,6 +5355,12 @@ export const _updateNpmDataAndTimestamp = internalMutation({
     }
 
     await ctx.db.patch(args.packageId, patch);
+    if (pkg) {
+      await enqueueDownloadSyncs(ctx, [pkg], {
+        priority: PRIORITY[args.downloads],
+        backfill: args.downloads === "user",
+      });
+    }
     return null;
   },
 });
@@ -5525,10 +5416,12 @@ async function processRefreshBatch(
   for (const pkg of packages) {
     try {
       const existingPkg = existingPkgsMap[pkg._id];
-      await fetchAndUpdateNpmData(ctx, pkg._id, {
-        ...existingPkg,
-        name: pkg.name,
-      });
+      await fetchAndUpdateNpmData(
+        ctx,
+        pkg._id,
+        { ...existingPkg, name: pkg.name },
+        "routine",
+      );
       succeeded++;
     } catch (error) {
       const errorMessage =
@@ -6623,6 +6516,8 @@ export const _permanentlyDeletePackage = internalMutation({
       .take(10000);
     await Promise.all(fetches.map((fetch) => ctx.db.delete(fetch._id)));
 
+    await removeDownloadHistory(ctx, args.packageId);
+
     // Delete the package itself
     await ctx.db.delete(args.packageId);
 
@@ -6686,6 +6581,8 @@ export const adminPermanentlyDeletePackage = mutation({
       .withIndex("by_package", (q) => q.eq("packageId", args.packageId))
       .take(10000);
     await Promise.all(fetches.map((fetch) => ctx.db.delete(fetch._id)));
+
+    await removeDownloadHistory(ctx, args.packageId);
 
     // Delete the package itself
     await ctx.db.delete(args.packageId);
@@ -7304,12 +7201,9 @@ export const _applyNpmRename = internalAction({
       npmUrl: packageData.npmUrl,
     });
 
-    // Reuse the standard refresh mutation so downloads, version, license,
-    // collaborators, maintainer search text, and skillMd stay consistent.
-    const failedFields: string[] = [];
-    if (packageData.weeklyDownloads === undefined) failedFields.push("weekly");
-    if (packageData.allTimeDownloads === undefined)
-      failedFields.push("all-time");
+    // Reuse the standard refresh mutation so version, license, collaborators,
+    // maintainer search text, and skillMd stay consistent. It also queues the
+    // new name's download history, which clears the old name's.
     await ctx.runMutation(internal.packages._updateNpmDataAndTimestamp, {
       packageId: args.packageId,
       description: packageData.description,
@@ -7320,13 +7214,8 @@ export const _applyNpmRename = internalAction({
       unpackedSize: packageData.unpackedSize,
       totalFiles: packageData.totalFiles,
       lastPublish: packageData.lastPublish,
-      weeklyDownloads: packageData.weeklyDownloads,
-      allTimeDownloads: packageData.allTimeDownloads,
       collaborators: packageData.collaborators,
-      refreshError:
-        failedFields.length > 0
-          ? `npm downloads API failed for ${failedFields.join(" and ")} counts; kept previous values`
-          : undefined,
+      downloads: "user",
     });
     return null;
   },

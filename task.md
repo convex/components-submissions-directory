@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-30 06:42 UTC. The Growth tab now uses real monthly npm downloads (`npmMonthlyDownloads`), filled through one rate limited queue in `convex/npmDownloads.ts`, and all time totals are the sum of those rows once a package's history is loaded. workpool, rate-limiter and action-cache match npm exactly on dev (`third-hedgehog-429`), a simulated 429 paused and resumed, and the MP4 export is fixed. Typechecks, 99 node tests and the build pass. Needs a signed in check of the Growth tab, a prod deploy (Convex before the site), then Load history from npm on prod. PRD: `prds/growth-monthly-downloads.md`.
+
 Session updates complete on 2026-12-30 00:27 UTC. Most Recent hides thumbnails by default, controlled by a Hide thumbnails toggle in Admin > Category Management (`adminSettings` key `hideMostRecentThumbnails`). Typechecks, 86 node tests, the build and a browser check on dev (`third-hedgehog-429`) pass. Needs a signed in click of the toggle and a prod deploy. PRD: `prds/most-recent-category.md`.
 
 Session updates complete on 2026-12-29 07:50 UTC. Added the automatic Most Recent category at `/components/categories/most-recent`, and approving an already approved component again now keeps its `approvedAt`. Typechecks, 86 node tests, the build and a browser check on dev (`third-hedgehog-429`) pass. Needs a prod deploy, Convex before the site. PRD: `prds/most-recent-category.md`.
