@@ -5373,6 +5373,10 @@ function CategoryManagementPanel() {
     api.packages.setOfficialCategoryEnabled,
   );
   const [togglingOfficial, setTogglingOfficial] = useState(false);
+  // Built-in Most Recent category: only its thumbnails are configurable
+  const adminSettings = useQuery(api.packages.getAdminSettings);
+  const updateAdminSetting = useMutation(api.packages.updateAdminSetting);
+  const [savingRecentThumbnails, setSavingRecentThumbnails] = useState(false);
   // Scheduled README auto-update for official components (hourly cron gated by these settings)
   const readmeAutoUpdate = useQuery(
     api.readmeAutoUpdate.getOfficialReadmeAutoUpdateSettings,
@@ -5533,6 +5537,28 @@ function CategoryManagementPanel() {
       toast.error("Failed to update the official category");
     } finally {
       setTogglingOfficial(false);
+    }
+  };
+
+  const hideRecentThumbnails = adminSettings?.hideMostRecentThumbnails ?? true;
+
+  const handleToggleRecentThumbnails = async () => {
+    if (savingRecentThumbnails || !adminSettings) return;
+    setSavingRecentThumbnails(true);
+    try {
+      await updateAdminSetting({
+        key: "hideMostRecentThumbnails",
+        value: !hideRecentThumbnails,
+      });
+      toast.success(
+        hideRecentThumbnails
+          ? "Most Recent thumbnails shown"
+          : "Most Recent thumbnails hidden",
+      );
+    } catch {
+      toast.error("Failed to update Most Recent thumbnails");
+    } finally {
+      setSavingRecentThumbnails(false);
     }
   };
 
@@ -5711,6 +5737,48 @@ function CategoryManagementPanel() {
               </span>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Most Recent: built-in category of every approved component */}
+      <div className="mb-4 rounded-xl border border-border bg-bg-primary p-3">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-medium text-text-primary">
+            Most Recent
+          </span>
+          <span className="text-[10px] font-mono text-text-secondary bg-bg-secondary px-1.5 py-0.5 rounded">
+            most-recent
+          </span>
+        </div>
+        <p className="text-xs text-text-secondary">
+          Always on and filled automatically with every approved component,
+          newest approval first.
+        </p>
+        <div className="mt-3 flex items-start justify-between gap-4 border-t border-border pt-3">
+          <div className="min-w-0">
+            <span className="text-sm font-medium text-text-primary">
+              Hide thumbnails
+            </span>
+            <p className="mt-1 text-xs text-text-secondary">
+              Hides every thumbnail in the grid on the Most Recent page. Other
+              pages are not affected.
+            </p>
+          </div>
+          <button
+            onClick={handleToggleRecentThumbnails}
+            disabled={savingRecentThumbnails || adminSettings === undefined}
+            aria-pressed={hideRecentThumbnails}
+            aria-label="Hide thumbnails on the Most Recent page"
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+              hideRecentThumbnails ? "bg-green-600" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                hideRecentThumbnails ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
         </div>
       </div>
 

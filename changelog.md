@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Most Recent category below Official Convex Components, listing every approved component newest first at `/components/categories/most-recent` (2026-12-29 07:50 UTC)
+- Most Recent page hides thumbnails by default, with a Hide thumbnails toggle under Admin > Category Management (2026-12-30 00:27 UTC)
 
 ### Fixed
 

@@ -250,6 +250,16 @@ async function listAllPublicPackages(
   );
 }
 
+// Most Recent has no categories row, so its thumbnail option is an admin
+// setting. On until an admin turns it off.
+async function hidesMostRecentThumbnails(ctx: QueryCtx): Promise<boolean> {
+  const setting = await ctx.db
+    .query("adminSettings")
+    .withIndex("by_key", (q) => q.eq("key", "hideMostRecentThumbnails"))
+    .first();
+  return setting?.value ?? true;
+}
+
 // ============ HELPER: Approved + visible members of any category ============
 // Single membership rule for category pages, listings, and agent files:
 // derived official by rule, curated by join table, regular by package field.
@@ -4406,6 +4416,8 @@ async function getAdminSettingsHelper(ctx: QueryCtx) {
     showAllTimeDownloads: showAllTimeDownloads?.value ?? false,
     // Default off: list view ships thumbnail-free until enabled
     showListViewThumbnails: showListViewThumbnails?.value ?? false,
+    // Default on: the Most Recent page ships without thumbnails
+    hideMostRecentThumbnails: await hidesMostRecentThumbnails(ctx),
     // Default off: drafts wait for a human; GitHub mirror on once enabled
     autoSendRejectionMessage: autoSendRejection?.value ?? false,
     autoSendRejectionMessageToGithub: autoSendRejectionToGithub?.value ?? true,
@@ -4447,6 +4459,7 @@ const adminSettingsReturnValidator = v.object({
   showWeeklyDownloads: v.boolean(),
   showAllTimeDownloads: v.boolean(),
   showListViewThumbnails: v.boolean(),
+  hideMostRecentThumbnails: v.boolean(),
   autoSendRejectionMessage: v.boolean(),
   autoSendRejectionMessageToGithub: v.boolean(),
   autoSendApprovalMessage: v.boolean(),
@@ -4578,6 +4591,7 @@ export const updateAdminSetting = mutation({
       v.literal("showWeeklyDownloads"),
       v.literal("showAllTimeDownloads"),
       v.literal("showListViewThumbnails"),
+      v.literal("hideMostRecentThumbnails"),
       v.literal("autoSendRejectionMessage"),
       v.literal("autoSendRejectionMessageToGithub"),
       v.literal("autoSendApprovalMessage"),
@@ -7675,7 +7689,7 @@ export const listCategories = query({
       verifiedCount: regular.reduce((sum, cat) => sum + cat.verifiedCount, 0),
       derived: true,
       curated: false,
-      hideThumbnails: false,
+      hideThumbnails: await hidesMostRecentThumbnails(ctx),
     });
     return categories;
   },
@@ -7704,7 +7718,7 @@ export const getCategoryBySlug = query({
         ...RECENT_CATEGORY,
         count: recent.length,
         verifiedCount: recent.filter((pkg) => pkg.convexVerified).length,
-        hideThumbnails: false,
+        hideThumbnails: await hidesMostRecentThumbnails(ctx),
         showAllThumbnails: false,
       };
     }

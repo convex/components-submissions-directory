@@ -137,6 +137,8 @@ View and manage directory categories.
 
 When a category slug is edited, package category references are migrated. When a category is deleted, package category references are cleared so public category pages do not orphan records.
 
+The built-in Most Recent category has one option, **Hide thumbnails**, on by default. Turn it off to show thumbnails in the grid on `/components/categories/most-recent`.
+
 ### Security Scan Settings
 
 Configure security scanning providers and automation. See [Security scanning](/components/documentation/admin-security-scan) for full details.

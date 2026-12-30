@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-30 00:27 UTC. Most Recent hides thumbnails by default, controlled by a Hide thumbnails toggle in Admin > Category Management (`adminSettings` key `hideMostRecentThumbnails`). Typechecks, 86 node tests, the build and a browser check on dev (`third-hedgehog-429`) pass. Needs a signed in click of the toggle and a prod deploy. PRD: `prds/most-recent-category.md`.
+
 Session updates complete on 2026-12-29 07:50 UTC. Added the automatic Most Recent category at `/components/categories/most-recent`, and approving an already approved component again now keeps its `approvedAt`. Typechecks, 86 node tests, the build and a browser check on dev (`third-hedgehog-429`) pass. Needs a prod deploy, Convex before the site. PRD: `prds/most-recent-category.md`.
 
 Session updates complete on 2026-12-21 06:11 UTC. Rebased `main` onto `origin/main` (`bdbf2b9` PR #58 removing `convex-quickstart` skill, `a5d6c16` PR #59 keeping README images on component listings) with backup branch `backup/pre-sync-2026-12-20` and zero conflicts, then synced `files.md` (`shared/readmeListing.ts`, `shared/srcset.ts`, `tests/readme-listing.test.ts`, `tests/srcset.test.ts`) and `task.md`. `npx tsc -b --pretty false`, `npx tsc -p convex --noEmit`, `node --test tests/*.test.ts` (85 pass), and `npm run build` all pass. Ready to commit docs sync and push `main`.
