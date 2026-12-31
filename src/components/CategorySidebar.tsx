@@ -2,6 +2,8 @@
 // Reads from admin-managed categories table via listCategories query
 import { navigate } from "../lib/router";
 import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
+import { formatNewCount } from "../lib/whatsNew";
+import { NewPill } from "./NewPill";
 
 interface CategorySidebarProps {
   categories: Array<{
@@ -17,6 +19,8 @@ interface CategorySidebarProps {
   onSelectCategory: (category: string | null) => void;
   linkMode?: boolean;
   showAll?: boolean;
+  // Components approved since this browser last opened Most Recent
+  newCount?: number;
 }
 
 // No trailing slash: www.convex.dev redirects /components/ to /components
@@ -29,6 +33,7 @@ export function CategorySidebar({
   onSelectCategory,
   linkMode = false,
   showAll = false,
+  newCount = 0,
 }: CategorySidebarProps) {
   // Derived and curated categories overlap the others, so they are left out of the "All" total.
   const totalCount = categories.reduce(
@@ -110,10 +115,12 @@ export function CategorySidebar({
               >
                 <span className="flex items-center justify-between">
                   <span>{cat.label}</span>
-                  {/* Most Recent is a view of everything, so no count */}
-                  {cat.category !== RECENT_CATEGORY_SLUG && (
+                  {/* Most Recent is a view of everything, so no total */}
+                  {cat.category !== RECENT_CATEGORY_SLUG ? (
                     <span className="text-xs opacity-60">{cat.count}</span>
-                  )}
+                  ) : newCount > 0 ? (
+                    <NewPill label={formatNewCount(newCount)} />
+                  ) : null}
                 </span>
               </a>
             ) : (
@@ -127,10 +134,12 @@ export function CategorySidebar({
               >
                 <span className="flex items-center justify-between">
                   <span>{cat.label}</span>
-                  {/* Most Recent is a view of everything, so no count */}
-                  {cat.category !== RECENT_CATEGORY_SLUG && (
+                  {/* Most Recent is a view of everything, so no total */}
+                  {cat.category !== RECENT_CATEGORY_SLUG ? (
                     <span className="text-xs opacity-60">{cat.count}</span>
-                  )}
+                  ) : newCount > 0 ? (
+                    <NewPill label={formatNewCount(newCount)} />
+                  ) : null}
                 </span>
               </button>
             )}

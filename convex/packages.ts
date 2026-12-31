@@ -255,6 +255,31 @@ async function listAllPublicPackages(
   );
 }
 
+// Newest approvals for the "3 new" pill. The pill stops counting at 9, so 10 is
+// enough. Reads one document at a time and stops early, since listCategories
+// runs on every page.
+async function listRecentApprovals(
+  ctx: QueryCtx,
+): Promise<Array<{ name: string; approvedAt: number }>> {
+  const approvals: Array<{ name: string; approvedAt: number }> = [];
+  let scanned = 0;
+  for await (const pkg of ctx.db
+    .query("packages")
+    .withIndex("by_approved_at")
+    .order("desc")) {
+    if (pkg.approvedAt === undefined || ++scanned > 40) break;
+    const isPublic =
+      pkg.reviewStatus === "approved" &&
+      (!pkg.visibility || pkg.visibility === "visible") &&
+      !pkg.markedForDeletion &&
+      !pkg.securityHidden;
+    if (!isPublic) continue;
+    approvals.push({ name: pkg.name, approvedAt: pkg.approvedAt });
+    if (approvals.length === 10) break;
+  }
+  return approvals;
+}
+
 // Most Recent has no categories row, so its thumbnail option is an admin
 // setting. On until an admin turns it off.
 async function hidesMostRecentThumbnails(ctx: QueryCtx): Promise<boolean> {
@@ -7545,6 +7570,10 @@ export const listCategories = query({
       curated: v.boolean(),
       // Hide every thumbnail when rendering this category's components.
       hideThumbnails: v.boolean(),
+      // Most Recent only: newest approvals, for the "3 new" pill
+      recentApprovals: v.optional(
+        v.array(v.object({ name: v.string(), approvedAt: v.number() })),
+      ),
     }),
   ),
   handler: async (ctx) => {
@@ -7570,7 +7599,7 @@ export const listCategories = query({
     const officialIndex = categories.findIndex(
       (cat) => cat.category === OFFICIAL_CATEGORY_SLUG,
     );
-    categories.splice(officialIndex + 1, 0, {
+    const recent = {
       category: RECENT_CATEGORY.slug,
       label: RECENT_CATEGORY.label,
       description: RECENT_CATEGORY.description,
@@ -7579,8 +7608,13 @@ export const listCategories = query({
       derived: true,
       curated: false,
       hideThumbnails: await hidesMostRecentThumbnails(ctx),
-    });
-    return categories;
+      recentApprovals: await listRecentApprovals(ctx),
+    };
+    return [
+      ...categories.slice(0, officialIndex + 1),
+      recent,
+      ...categories.slice(officialIndex + 1),
+    ];
   },
 });
 

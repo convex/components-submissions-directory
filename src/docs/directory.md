@@ -56,6 +56,8 @@ Desktop sidebar categories and mobile category pills link directly to category l
 
 **Most Recent** is an automatic category at `/components/categories/most-recent`. It lists every approved component across all categories, newest approval first. Nobody assigns components to it, and it has no count in the sidebar. Its thumbnails are hidden by default; admins can show them in Category Management.
 
+A small pill such as `3 new` appears beside Most Recent when components were approved since the visitor last opened it. A first visit counts the last 7 days. Opening Most Recent clears the pill and tags those components `New` for that visit. If ignored, the pill goes quiet for 7 days and returns only when something newer is approved. This is stored in the visitor's browser only.
+
 ## Category landing pages
 
 Each category has a dedicated page at `/components/categories/:slug` with:

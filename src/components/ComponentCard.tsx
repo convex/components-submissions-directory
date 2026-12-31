@@ -6,6 +6,7 @@ import {
   thumbnailImageProps,
   type ThumbnailSizing,
 } from "../lib/images";
+import { NewPill } from "./NewPill";
 
 // Badge from a curated category membership; only entries with a badgeUrl render
 export interface CuratedBadge {
@@ -35,6 +36,8 @@ interface ComponentCardProps {
   communitySubmitted?: boolean;
   curatedBadges?: CuratedBadge[];
   featured?: boolean;
+  // Approved since this browser last opened Most Recent
+  isNew?: boolean;
   npmUrl: string;
   repositoryUrl?: string;
   className?: string;
@@ -62,6 +65,7 @@ export function ComponentCard({
   communitySubmitted,
   curatedBadges,
   featured,
+  isNew = false,
   npmUrl,
   className,
   priority = false,
@@ -147,6 +151,7 @@ export function ComponentCard({
             ))}
             {displayName}
           </h3>
+          {isNew && <NewPill label="New" className="mt-0.5" />}
         </div>
 
         {/* Description */}

@@ -35,6 +35,9 @@ import {
 import { Robot, FileText, ArrowSquareOut } from "@phosphor-icons/react";
 import { buildCategoryClientUrls } from "../../shared/categoryUrls";
 import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
+import { NewPill } from "../components/NewPill";
+import { useWhatsNew } from "../lib/useWhatsNew";
+import { formatNewCount } from "../lib/whatsNew";
 
 type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
@@ -153,6 +156,10 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
   );
   const [categories, setCategories] = useState<any[] | undefined>(
     cached?.data.categories,
+  );
+  const { newCount, newNames } = useWhatsNew(
+    categories,
+    categorySlug === RECENT_CATEGORY_SLUG,
   );
   const [components, setComponents] = useState<any[] | undefined>(
     cached?.data.components,
@@ -488,6 +495,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                       }
                     }}
                     linkMode={true}
+                    newCount={newCount}
                   />
                 )}
               </div>
@@ -587,6 +595,12 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                 >
                   {cat.label}
                   {cat.category !== RECENT_CATEGORY_SLUG && ` (${cat.count})`}
+                  {cat.category === RECENT_CATEGORY_SLUG && newCount > 0 && (
+                    <NewPill
+                      label={formatNewCount(newCount)}
+                      className="ml-1.5"
+                    />
+                  )}
                 </a>
               ))}
             </div>
@@ -666,6 +680,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                       <ComponentListRow
                         key={comp._id}
                         name={comp.name}
+                        isNew={newNames.has(comp.name)}
                         componentName={comp.componentName}
                         slug={comp.slug}
                         shortDescription={comp.shortDescription}
@@ -698,6 +713,7 @@ export default function CategoryPage({ categorySlug }: CategoryPageProps) {
                       <ComponentCard
                         key={comp._id}
                         name={comp.name}
+                        isNew={newNames.has(comp.name)}
                         componentName={comp.componentName}
                         slug={comp.slug}
                         shortDescription={comp.shortDescription}

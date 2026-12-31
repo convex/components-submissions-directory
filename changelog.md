@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Most Recent category below Official Convex Components, listing every approved component newest first at `/components/categories/most-recent` (2026-12-29 07:50 UTC)
 - Most Recent page hides thumbnails by default, with a Hide thumbnails toggle under Admin > Category Management (2026-12-30 00:27 UTC)
 - Growth tab shows history progress, last updated time, failed packages and incomplete months (2026-12-30 06:42 UTC)
+- Most Recent shows a small `3 new` pill when components were approved since your last look, and tags them `New` on its page (2026-12-30 23:05 UTC)
 
 ### Fixed
 

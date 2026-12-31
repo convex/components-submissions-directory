@@ -773,6 +773,14 @@ Row action menu for admin tables. Renders in a portal on `document.body` with fi
 
 Shared hover and focus tooltip used by `Header.tsx`, `HeaderSearch.tsx`, `Admin.tsx`, and `Submit.tsx`. Mounts in a portal only while active, supports an optional `disabled` prop (used to hide tooltips while a trigger's dropdown is open), flips to the opposite side when the preferred side doesn't fit, clamps to the viewport, re-measures when `content` changes while open, and keeps the arrow pointed at the trigger.
 
+### `src/lib/whatsNew.ts`
+
+Pure rules for the Most Recent pill and `New` tags: first visit window, clearing, the 7 day quiet period, the `9+` cap and parsing the stored state.
+
+### `src/lib/useWhatsNew.ts`
+
+Hook that runs those rules on `recentApprovals` from `listCategories` and saves the result in `localStorage` (`directoryWhatsNew`). Used by `Directory` and `CategoryPage`.
+
 ### `src/lib/viewMode.ts`
 
 Shared `DirectoryViewMode` (`"grid" | "list" | "agents"`) and `PersistedDirectoryViewMode` (`"grid" | "list"`) types plus `localStorage` helpers (`getStoredViewMode`, `storeViewMode`) used by `Directory.tsx` and `CategoryPage.tsx`. Only `"grid"` and `"list"` are persisted; `"agents"` stays transient so reloads and crawlers always open on the component catalog.
@@ -792,6 +800,10 @@ Mounted once in `src/main.tsx`. Calls `touchMyAccount` once per page load, subsc
 ### `src/components/DownloadsGrowthTab.tsx`
 
 Admin Growth tab. Draws the cumulative npm downloads series from `api.downloadsGrowth.getGrowthSeries` as an animated dither dot chart on a canvas. Months where any package lacks full data are drawn lighter and labeled incomplete on hover; the current month reads as in progress. `SyncStatusPanel` shows backfill progress, last updated time, queue or rate limit state, the request delay and failed packages. Also has a month range selector, a 1200 x 630 PNG share image (full card or chart only) with download, copy and post on X, and a replay video recorder (MP4, WebM fallback). `drawDitherChart` never clears its canvas, since a transparent area records as black in MP4.
+
+### `src/components/NewPill.tsx`
+
+Small amber pill: `3 new` beside Most Recent in the sidebar and mobile chips, `New` on `ComponentCard` and `ComponentListRow`.
 
 ### `src/components/ComponentListRow.tsx`
 
@@ -1027,6 +1039,10 @@ Production build output directory.
 NPM package dependencies. Not tracked in git.
 
 ## Development Files
+
+### `tests/whats-new.test.ts`
+
+Node test for `src/lib/whatsNew.ts`: first visit, clearing, the quiet period, `New` tags across a visit, the cap and bad stored data.
 
 ### `tests/npm-downloads.test.ts`
 

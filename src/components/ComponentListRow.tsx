@@ -2,6 +2,7 @@
 // shape as ComponentCard; thumbnail (when enabled) renders on the right.
 import { DownloadIcon, CheckCircledIcon } from "@radix-ui/react-icons";
 import type { CuratedBadge } from "./ComponentCard";
+import { NewPill } from "./NewPill";
 import {
   LIST_ROW_THUMBNAIL,
   avatarUrl,
@@ -29,6 +30,8 @@ interface ComponentListRowProps {
   communitySubmitted?: boolean;
   curatedBadges?: CuratedBadge[];
   featured?: boolean;
+  // Approved since this browser last opened Most Recent
+  isNew?: boolean;
   npmUrl: string;
   repositoryUrl?: string;
   className?: string;
@@ -51,6 +54,7 @@ export function ComponentListRow({
   convexVerified,
   communitySubmitted,
   curatedBadges,
+  isNew = false,
   npmUrl,
   className,
 }: ComponentListRowProps) {
@@ -103,6 +107,7 @@ export function ComponentListRow({
             ))}
             {displayName}
           </h3>
+          {isNew && <NewPill label="New" />}
           {convexVerified && (
             <span
               className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium"

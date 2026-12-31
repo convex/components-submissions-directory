@@ -28,6 +28,9 @@ import { CaretSortIcon, ChevronDownIcon } from "@radix-ui/react-icons";
 import { FEATURED_THUMBNAIL } from "../lib/images";
 import { githubOwnerAliases } from "../../shared/repoUrl";
 import { RECENT_CATEGORY_SLUG } from "../../shared/recentCategory";
+import { NewPill } from "../components/NewPill";
+import { useWhatsNew } from "../lib/useWhatsNew";
+import { formatNewCount } from "../lib/whatsNew";
 
 type SortBy = "newest" | "downloads" | "updated" | "rating" | "verified";
 
@@ -159,6 +162,7 @@ export default function Directory() {
   const [categories, setCategories] = useState<any[] | undefined>(
     cached?.data.categories,
   );
+  const { newCount } = useWhatsNew(categories, false);
   const [featured, setFeatured] = useState<any[] | undefined>(
     cached ? (cached.data.featured ?? []) : undefined,
   );
@@ -519,6 +523,7 @@ export default function Directory() {
                     onSelectCategory={() => {}}
                     linkMode={true}
                     showAll={showAll}
+                    newCount={newCount}
                   />
                 )}
               </div>
@@ -614,6 +619,12 @@ export default function Directory() {
                 >
                   {cat.label}
                   {cat.category !== RECENT_CATEGORY_SLUG && ` (${cat.count})`}
+                  {cat.category === RECENT_CATEGORY_SLUG && newCount > 0 && (
+                    <NewPill
+                      label={formatNewCount(newCount)}
+                      className="ml-1.5"
+                    />
+                  )}
                 </a>
               ))}
             </div>
