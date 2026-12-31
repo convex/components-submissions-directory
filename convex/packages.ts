@@ -6,6 +6,7 @@ import {
   internalQuery,
   internalMutation,
   internalAction,
+  ActionCtx,
   QueryCtx,
   MutationCtx,
 } from "./_generated/server";
@@ -1434,7 +1435,7 @@ export const submitPackage = action({
 // Schedule Slack notification and optional auto AI / security scans after a
 // package is inserted. Nothing here blocks the submission response.
 async function scheduleSubmissionFollowups(
-  ctx: any,
+  ctx: ActionCtx,
   params: {
     packageId: Id<"packages">;
     packageName: string;
@@ -1481,18 +1482,34 @@ async function scheduleSubmissionFollowups(
   }
 
   if (prereqs.settings.autoSecurityScan && args.repositoryUrl) {
-    const skipConfig = await loadSecurityScanSkipConfig(ctx);
-    const shouldSkip = isPackageSkippedFromSecurityScan(
-      { repositoryUrl: args.repositoryUrl, name: args.packageName },
-      skipConfig,
-    );
-    if (!shouldSkip) {
-      await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
-        packageId,
-      });
-    }
+    await ctx.runMutation(internal.packages._queueSubmissionSecurityScan, {
+      packageId,
+    });
   }
 }
+
+// Queue the scan for a new submission unless its owner is on the skip list.
+// A mutation because submitPackage is an action, which has no ctx.db.
+export const _queueSubmissionSecurityScan = internalMutation({
+  args: { packageId: v.id("packages") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const pkg = await ctx.db.get("packages", args.packageId);
+    if (!pkg?.repositoryUrl || pkg.securityScanStatus === "scanning") {
+      return false;
+    }
+    const skipConfig = await loadSecurityScanSkipConfig(ctx);
+    if (isPackageSkippedFromSecurityScan(pkg, skipConfig)) return false;
+
+    await ctx.db.patch("packages", args.packageId, {
+      securityScanStatus: "scanning",
+    });
+    await ctx.scheduler.runAfter(0, internal.securityScan._runSecurityScan, {
+      packageId: args.packageId,
+    });
+    return true;
+  },
+});
 
 function validateSubmitInputs(args: any, isAdmin: boolean) {
   const repositoryUrl = args.repositoryUrl.trim();

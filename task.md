@@ -1,5 +1,7 @@
 # Task List
 
+Session updates complete on 2026-12-31 02:04 UTC. Fixed automatic security scans on new submissions: `submitPackage` is an action and read the skip list through `ctx.db`, which actions don't have, so it threw after the package was saved. The check now runs in `_queueSubmissionSecurityScan` (`convex/packages.ts`). Typechecks, 105 node tests and a queue check on dev pass. Needs a prod deploy, then a backlog scan for components missed since 2026-12-02. PRD: `prds/submission-security-scan-fix.md`.
+
 Session updates complete on 2026-12-30 23:05 UTC. Added the `N new` pill on Most Recent (sidebar and mobile chips) and `New` tags on its page, driven by `recentApprovals` in `listCategories` and remembered per browser in `localStorage`. Typechecks, 105 node tests, the build and a browser check on dev (`third-hedgehog-429`) pass. Needs a prod deploy, Convex before the site. PRD: `prds/whats-new-pill.md`.
 
 Session updates complete on 2026-12-30 06:42 UTC. The Growth tab now uses real monthly npm downloads (`npmMonthlyDownloads`), filled through one rate limited queue in `convex/npmDownloads.ts`, and all time totals are the sum of those rows once a package's history is loaded. workpool, rate-limiter and action-cache match npm exactly on dev (`third-hedgehog-429`), a simulated 429 paused and resumed, and the MP4 export is fixed. Typechecks, 99 node tests and the build pass. Needs a signed in check of the Growth tab, a prod deploy (Convex before the site), then Load history from npm on prod. PRD: `prds/growth-monthly-downloads.md`.

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- New submissions get their automatic security scan again, and submitters no longer see an error after their component was saved (2026-12-31 02:04 UTC)
 - Growth chart uses real monthly npm downloads instead of adding missed months to the current one (2026-12-30 06:42 UTC)
 - All time download totals no longer get stuck when npm rate limits a refresh (2026-12-30 06:42 UTC)
 - Growth replay video no longer has a black chart area in MP4 (2026-12-30 06:42 UTC)
